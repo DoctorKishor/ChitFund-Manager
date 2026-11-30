@@ -49,7 +49,8 @@ import {
   Building2,
   Tag,
   Calendar,
-  Layers
+  Layers,
+  ArrowDownLeft
 } from 'lucide-react';
 import WithdrawOrganizerProfitModal from './WithdrawOrganizerProfitModal';
 
@@ -1455,59 +1456,78 @@ export default function CashVaultLedger() {
             <div className="text-3xl font-extrabold tracking-tight text-white tabular-nums">
               {formatCurrency(totalTreasuryBalance)}
             </div>
-            <div className="flex items-center gap-2 mt-1.5 text-xs text-indigo-200/90">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-indigo-200/90">
               <span>Physical: <strong className="text-white font-mono">{formatShortCurrency(balances.cash_in_hand || 0)}</strong></span>
               <span>•</span>
               <span>Banks: <strong className="text-white font-mono">{formatShortCurrency(bankCapital)}</strong></span>
+              {floatStats.total > 0 && (
+                <>
+                  <span>•</span>
+                  <span>Float: <strong className="text-amber-300 font-mono">{formatShortCurrency(floatStats.total)}</strong></span>
+                </>
+              )}
             </div>
           </div>
         </section>
 
         {/* Mobile Quick Action Buttons Grid */}
-        <div className={`grid ${canWithdrawProfit ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
-          <button 
-            type="button"
-            disabled={!canMoveMoney}
-            onClick={() => canMoveMoney && setActiveModal('transfer')}
-            className={`h-12 px-1 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all ${
-              canMoveMoney ? 'text-slate-800 hover:bg-slate-50 active:scale-95 cursor-pointer' : 'text-slate-400 opacity-60 cursor-not-allowed'
-            }`}
-          >
-            <ArrowRightLeft className={`w-4 h-4 ${canMoveMoney ? 'text-brand-600' : 'text-slate-400'}`} />
-            <span className="text-[9.5px] font-bold tracking-tight leading-none">Transfer</span>
-          </button>
-          <button 
-            type="button"
-            disabled={!canPersonalDraw}
-            onClick={() => canPersonalDraw && setActiveModal('spend')}
-            className={`h-12 px-1 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all ${
-              canPersonalDraw ? 'text-slate-800 hover:bg-slate-50 active:scale-95 cursor-pointer' : 'text-slate-400 opacity-60 cursor-not-allowed'
-            }`}
-          >
-            <Coins className={`w-4 h-4 ${canPersonalDraw ? 'text-amber-600' : 'text-slate-400'}`} />
-            <span className="text-[9.5px] font-bold tracking-tight leading-none">Petty Draw</span>
-          </button>
+        <div className="space-y-2">
+          <div className="grid grid-cols-4 gap-1.5">
+            <button 
+              type="button"
+              disabled={!canMoveMoney}
+              onClick={() => canMoveMoney && setActiveModal('transfer')}
+              className={`h-12 px-1 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all ${
+                canMoveMoney ? 'text-slate-800 hover:bg-slate-50 active:scale-95 cursor-pointer' : 'text-slate-400 opacity-60 cursor-not-allowed'
+              }`}
+            >
+              <ArrowRightLeft className={`w-4 h-4 ${canMoveMoney ? 'text-brand-600' : 'text-slate-400'}`} />
+              <span className="text-[9.5px] font-bold tracking-tight leading-none">Transfer</span>
+            </button>
+            <button 
+              type="button"
+              disabled={!canMoveMoney}
+              onClick={() => canMoveMoney && setActiveModal('deposit')}
+              className={`h-12 px-1 bg-white rounded-2xl border border-emerald-200/90 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all ${
+                canMoveMoney ? 'text-emerald-900 hover:bg-emerald-50/70 active:scale-95 cursor-pointer' : 'text-slate-400 opacity-60 cursor-not-allowed'
+              }`}
+            >
+              <ArrowDownLeft className={`w-4 h-4 ${canMoveMoney ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <span className="text-[9.5px] font-bold tracking-tight leading-none">Inject Float</span>
+            </button>
+            <button 
+              type="button"
+              disabled={!canPersonalDraw}
+              onClick={() => canPersonalDraw && setActiveModal('spend')}
+              className={`h-12 px-1 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all ${
+                canPersonalDraw ? 'text-slate-800 hover:bg-slate-50 active:scale-95 cursor-pointer' : 'text-slate-400 opacity-60 cursor-not-allowed'
+              }`}
+            >
+              <Coins className={`w-4 h-4 ${canPersonalDraw ? 'text-amber-600' : 'text-slate-400'}`} />
+              <span className="text-[9.5px] font-bold tracking-tight leading-none">Petty Draw</span>
+            </button>
+            <button 
+              type="button"
+              disabled={!canMoveMoney}
+              onClick={() => canMoveMoney && setActiveModal('atm')}
+              className={`h-12 px-1 rounded-2xl shadow-xs flex flex-col items-center justify-center gap-0.5 text-white text-center group transition-all ${
+                canMoveMoney ? 'bg-brand-500 hover:bg-brand-600 active:scale-95 cursor-pointer' : 'bg-slate-300 opacity-60 cursor-not-allowed'
+              }`}
+            >
+              <Plus className="w-4 h-4 text-white" />
+              <span className="text-[9.5px] font-bold text-white tracking-tight leading-none">ATM Cash</span>
+            </button>
+          </div>
           {canWithdrawProfit && (
             <button 
               type="button"
               onClick={() => setShowWithdrawProfitModal(true)}
-              className="h-12 px-1 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-2xl border border-amber-300 shadow-xs flex flex-col items-center justify-center gap-0.5 text-center group transition-all active:scale-95 cursor-pointer"
+              className="w-full py-2 px-3 bg-gradient-to-r from-amber-50 to-amber-100/80 hover:from-amber-100 hover:to-amber-200/80 text-amber-950 rounded-2xl border border-amber-300/80 shadow-xs flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
             >
-              <Crown className="w-4 h-4 text-amber-600" />
-              <span className="text-[9.5px] font-bold tracking-tight leading-none">Take Profit</span>
+              <Crown className="w-3.5 h-3.5 text-amber-600" />
+              <span className="text-[11px] font-bold tracking-tight">Withdraw Organizer Profit (Month 0)</span>
             </button>
           )}
-          <button 
-            type="button"
-            disabled={!canMoveMoney}
-            onClick={() => canMoveMoney && setActiveModal('atm')}
-            className={`h-12 px-1 rounded-2xl shadow-xs flex flex-col items-center justify-center gap-0.5 text-white text-center group transition-all ${
-              canMoveMoney ? 'bg-brand-500 hover:bg-brand-600 active:scale-95 cursor-pointer' : 'bg-slate-300 opacity-60 cursor-not-allowed'
-            }`}
-          >
-            <Plus className="w-4 h-4 text-white" />
-            <span className="text-[9.5px] font-bold text-white tracking-tight leading-none">ATM Cash</span>
-          </button>
         </div>
 
         {/* 2. Mobile Pending ATM Relocation Cards (if any) */}
@@ -1887,78 +1907,135 @@ export default function CashVaultLedger() {
           </div>
         </section>
 
-        {/* 5. Mobile Personal Expenses & Float Tracker */}
-        <section className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Personal Expenses &amp; Float</h3>
-            <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">
-              {formatCurrency(totalOutstandingDebt)} Outstanding
-            </span>
+        {/* 5. Mobile Personal Expenses & Floating Capital Tracker */}
+        <section className="space-y-3">
+          {/* 5A. Outstanding Personal Draws */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <span>💼</span> Personal Draws
+              </h3>
+              <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200/70">
+                {formatCurrency(totalOutstandingDebt)} Outstanding
+              </span>
+            </div>
+
+            {outstandingPersonalDraws.length > 0 ? (
+              outstandingPersonalDraws.slice(0, 3).map((draw) => (
+                <div key={draw.id} className="p-3 bg-white rounded-2xl border border-slate-200 shadow-card space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-100 text-amber-800">{draw.tag}</span>
+                      <span className="text-xs font-bold text-slate-900">{draw.takenBy}</span>
+                    </div>
+                    <span className="text-xs font-extrabold text-slate-900 font-mono">{formatCurrency(draw.amount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                    <span>{WALLET_META[draw.walletType]?.shortName}</span>
+                    {canSettleDraw && (
+                      <button 
+                        type="button"
+                        onClick={() => {
+                          setSettlingDraw(draw);
+                          setSettleAmount(String(draw.amount));
+                          setSettleDestWallet(draw.walletType);
+                          setActiveModal('settle');
+                        }}
+                        className="px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
+                      >
+                        Settle
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-3 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
+                No outstanding personal draws
+              </div>
+            )}
           </div>
 
-          {outstandingPersonalDraws.length > 0 ? (
-            outstandingPersonalDraws.slice(0, 2).map((draw) => (
-              <div key={draw.id} className="p-3 bg-white rounded-2xl border border-slate-200 shadow-card space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-100 text-amber-800">{draw.tag}</span>
-                    <span className="text-xs font-bold text-slate-900">{draw.takenBy}</span>
-                  </div>
-                  <span className="text-xs font-extrabold text-slate-900 font-mono">{formatCurrency(draw.amount)}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                  <span>{WALLET_META[draw.walletType]?.shortName}</span>
-                  {canSettleDraw && (
-                    <button 
-                      type="button"
-                      onClick={() => {
-                        setSettlingDraw(draw);
-                        setSettleAmount(String(draw.amount));
-                        setSettleDestWallet(draw.walletType);
-                        setActiveModal('settle');
-                      }}
-                      className="px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
-                    >
-                      Settle
-                    </button>
-                  )}
+          {/* 5B. Active Floating Capital Float (Inject & Recover) */}
+          <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-card space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs flex-shrink-0">🌊</span>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-900 truncate">Treasury Float</h3>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {floatStats.total > 0 ? `${formatCurrency(floatStats.total)} Active Injected` : 'Temporary bridge funds'}
+                  </p>
                 </div>
               </div>
-            ))
-          ) : (
-            <div className="p-3 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
-              No outstanding personal draws
-            </div>
-          )}
-
-          {activeFloatingDeposits.length > 0 && (
-            <div className="p-3 bg-white rounded-2xl border border-emerald-200 shadow-card flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">Float Injected</span>
-                  <span className="text-xs font-bold text-slate-900">{activeFloatingDeposits[0].depositedBy}</span>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-0.5">{activeFloatingDeposits[0].tag}</p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-extrabold text-emerald-700 font-mono">
-                  {formatCurrency(activeFloatingDeposits[0].amount)}
-                </div>
-                <button 
-                  onClick={() => {
-                    const f = activeFloatingDeposits[0];
-                    setRecoveringFloat(f);
-                    setRecoverAmount(String(f.amount));
-                    setRecoverSourceWallet(f.walletType);
-                    setActiveModal('recover');
-                  }}
-                  className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+              {canMoveMoney && (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('deposit')}
+                  className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold rounded-xl shadow-xs transition-all cursor-pointer"
                 >
-                  Recover Float →
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Inject Float</span>
                 </button>
-              </div>
+              )}
             </div>
-          )}
+
+            {activeFloatingDeposits.length === 0 ? (
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center space-y-1.5">
+                <p className="text-[11px] text-slate-500 font-medium">No active floating capital injections.</p>
+                {canMoveMoney && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('deposit')}
+                    className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
+                  >
+                    + Deposit Emergency / Auction Float
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[260px] overflow-y-auto">
+                {activeFloatingDeposits.map((f) => (
+                  <div key={f.id} className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-slate-900">{f.depositedBy}</span>
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded">{f.tag}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">
+                          {f.notes || `Credited into ${WALLET_META[f.walletType]?.name}`}
+                        </p>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-700 font-mono tabular-nums flex-shrink-0">
+                        {formatCurrency(f.amount)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-emerald-200/60">
+                      <span className="text-[10px] font-medium text-slate-500">
+                        In {WALLET_META[f.walletType]?.shortName || f.walletType}
+                      </span>
+                      {canMoveMoney && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecoveringFloat(f);
+                            setRecoverAmount(String(f.amount));
+                            setRecoverSourceWallet(f.walletType);
+                            setActiveModal('recover');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[11px] font-bold shadow-2xs transition-colors active:scale-95 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Recover Float</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* 6. Mobile Audit Statement & Recent Transactions Stream */}
@@ -3266,6 +3343,34 @@ export default function CashVaultLedger() {
                 </div>
               </div>
 
+              {depositBy === 'Other' && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-gray-500 uppercase">Depositor Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter depositor name"
+                    value={depositCustomBy}
+                    onChange={(e) => setDepositCustomBy(e.target.value)}
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-gray-900 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-gray-500 uppercase">Float Purpose / Tag</label>
+                <select
+                  value={depositTag}
+                  onChange={(e) => setDepositTag(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-2 text-xs font-bold text-gray-900 focus:outline-none"
+                >
+                  <option value="Temporary Auction Float">Temporary Auction Float</option>
+                  <option value="Emergency Liquidity">Emergency Liquidity</option>
+                  <option value="Partner Bridge Fund">Partner Bridge Fund</option>
+                  <option value="Shortfall Cover">Shortfall Cover</option>
+                </select>
+              </div>
+
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-gray-500 uppercase">Notes</label>
                 <input
@@ -3549,9 +3654,18 @@ export default function CashVaultLedger() {
                   className="w-full text-center text-3xl font-black font-mono py-2.5 border-2 border-gray-200 focus:border-indigo-600 rounded-2xl focus:outline-none"
                   autoFocus
                 />
-                <span className="text-[10px] text-gray-400 font-medium">
-                  Total float available to take back: {formatCurrency(recoveringFloat.amount)}
-                </span>
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <span className="text-[10px] text-gray-400 font-medium">
+                    Available to recover: {formatCurrency(recoveringFloat.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRecoverAmount(String(recoveringFloat.amount))}
+                    className="text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  >
+                    Full Amount
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1">
