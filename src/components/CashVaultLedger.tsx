@@ -53,6 +53,7 @@ import {
   ArrowDownLeft
 } from 'lucide-react';
 import WithdrawOrganizerProfitModal from './WithdrawOrganizerProfitModal';
+import TreasuryWalletPocket from './TreasuryWalletPocket';
 import {
   fetchOrganizerProfitSummary,
   OrganizerProfitSummary,
@@ -1598,345 +1599,78 @@ export default function CashVaultLedger() {
           </div>
         )}
 
-        {/* 3. APPLE WALLET STYLE STACKED CARDS CONTAINER WITH BUTTERY SMOOTH SCROLL & TAP EXPANSION */}
+        {/* 3. UIVERSE STITCHED WALLET POCKET (4 VAULT CARDS: CASH + 3 BANKS) */}
         {(canViewCashBox || canViewBanks) && (
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-1">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <span>Vaults</span>
-              <span className="text-[10px] lowercase font-normal text-slate-400">(Tap or scroll stack)</span>
+              <span>Vaults Pocket</span>
+              <span className="text-[10px] lowercase font-normal text-slate-400">(Tap wallet or card)</span>
             </h3>
-            {activeExpandedCard && (
+            {selectedWalletFilter !== 'all' && (
               <button
-                onClick={() => setActiveExpandedCard(null)}
-                className="text-[11px] font-bold text-brand-600 hover:text-brand-700"
+                type="button"
+                onClick={() => {
+                  setSelectedWalletFilter('all');
+                  setActiveExpandedCard(null);
+                  triggerHapticFeedback('light');
+                }}
+                className="text-[11px] font-bold text-brand-600 hover:text-brand-700 cursor-pointer"
               >
-                Reset Stack
+                Show All Vaults
               </button>
             )}
           </div>
 
-          <div className="relative flex flex-col space-y-[-78px] pt-1 pb-16">
-
-            {/* CARD 1: Physical Cash Box */}
-            {canViewCashBox && (
-            <div
-              data-action="treasury:view_cash_box"
-              onClick={() => handleCardStackTap('cash_in_hand')}
-              className={`sticky top-20 rounded-2xl p-3.5 text-white shadow-xl transition-all duration-300 cubic-bezier(0.16, 1, 0.3, 1) relative overflow-hidden border border-emerald-400/30 cursor-pointer ${activeExpandedCard === 'cash_in_hand'
-                ? 'scale-[1.02] z-30 shadow-2xl translate-y-[-8px]'
-                : 'hover:translate-y-[-4px]'
-                }`}
-              style={{
-                background: 'linear-gradient(135deg, #062b1e 0%, #0d3d2c 50%, #041f15 100%)',
-                boxShadow: '0 10px 25px -5px rgba(6, 43, 30, 0.45), inset 0 1px 1px rgba(255,255,255,0.3)'
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card px-3 py-2 flex flex-col items-center">
+            <TreasuryWalletPocket
+              balances={balances}
+              totalTreasuryBalance={totalTreasuryBalance}
+              selectedWalletFilter={selectedWalletFilter}
+              onSelectWallet={(w) => {
+                triggerHapticFeedback('light');
+                setSelectedWalletFilter(w);
+                setActiveExpandedCard(w === 'all' ? null : w);
               }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/10 pointer-events-none"></div>
-              <div className="absolute -right-8 -top-8 w-32 h-32 bg-emerald-400/10 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div className="relative z-10 flex flex-col justify-between h-[154px]">
-                {/* Top strip */}
-                <div className="flex items-start justify-between pb-1">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black tracking-wider text-emerald-200 font-mono">Physical Cash Box</span>
-                      <span className="text-[8px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-semibold">Safe #01</span>
-                    </div>
-                    <p className="text-[9px] text-emerald-200/70 font-medium mt-0.5">cash_in_hand</p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold font-mono text-white tabular-nums">
-                      {formatCurrency(balances.cash_in_hand || 0)}
-                    </span>
-                    <div className="w-6 h-6 rounded-lg border border-amber-300/60 flex items-center justify-center text-[10px] shadow-xs" style={{ background: 'linear-gradient(135deg, #fef08a 0%, #d97706 70%, #b45309 100%)', color: '#451a03' }}>
-                      🔒
-                    </div>
-                  </div>
-                </div>
-
-                {/* Middle row */}
-                <div className="flex items-center justify-between my-auto">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-6 rounded-md border border-amber-200/60 relative overflow-hidden flex items-center justify-center shadow-xs" style={{ background: 'linear-gradient(135deg, #fef9c3 0%, #fde047 40%, #ca8a04 100%)' }}>
-                      <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-[2px] p-[2px] opacity-40">
-                        <div className="border-b border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-b border-l border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-l border-amber-950/40 rounded-2xs"></div>
-                      </div>
-                      <div className="w-2.5 h-2 rounded-xs border border-amber-950/30 bg-amber-200/50"></div>
-                    </div>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/30 text-emerald-200 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      {cashDisparity === 0 ? 'Tally Matched' : `${formatCurrency(cashDisparity)}`}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[8px] uppercase tracking-wider text-emerald-200/70 font-semibold">Vault Balance</p>
-                    <span className="text-lg font-extrabold font-mono tracking-tight text-white tabular-nums">
-                      {formatCurrency(balances.cash_in_hand || 0)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Bottom row */}
-                <div className="flex items-end justify-between pt-1 border-t border-emerald-500/20 text-[10px]">
-                  <div>
-                    <p className="text-[8px] uppercase tracking-wider text-emerald-300/80 font-bold">Custodian</p>
-                    <p className="font-bold font-mono tracking-wider text-white text-[10px]">PHYSICAL CASH DRAWER</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono tracking-widest text-emerald-200 font-semibold text-[10px]">SAFE •••• 01</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            )}
-
-            {/* CARD 2-4: Bank Accounts */}
-            {canViewBanks && (
-            <>
-            {/* CARD 2: Dr. Kishor Account */}
-            <div
-              data-action="treasury:view_banks"
-              onClick={() => handleCardStackTap('kishor_bank')}
-              className={`sticky top-24 rounded-2xl p-3.5 text-white shadow-xl transition-all duration-300 cubic-bezier(0.16, 1, 0.3, 1) relative overflow-hidden border border-blue-400/30 cursor-pointer ${activeExpandedCard === 'kishor_bank'
-                ? 'scale-[1.02] z-30 shadow-2xl translate-y-[-8px]'
-                : 'hover:translate-y-[-4px]'
-                }`}
-              style={{
-                background: 'linear-gradient(135deg, #031b4e 0%, #002b80 50%, #011b54 100%)',
-                boxShadow: '0 10px 25px -5px rgba(0, 43, 128, 0.45), inset 0 1px 1px rgba(255,255,255,0.3)'
-              }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-blue-400/10 to-white/10 pointer-events-none"></div>
-              <div className="absolute -right-8 -top-8 w-32 h-32 bg-blue-500/15 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div className="relative z-10 flex flex-col justify-between h-[154px]">
-                <div className="flex items-start justify-between pb-1">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black tracking-wider text-blue-200 font-mono">Dr. Kishor Account</span>
-                      <span className="text-[8px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-200 border border-blue-400/30 font-semibold">Collections</span>
-                    </div>
-                    <p className="text-[9px] text-blue-200/70 font-medium mt-0.5">Primary UPI / kishor_bank</p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold font-mono text-white tabular-nums">
-                      {formatCurrency(balances.kishor_bank || 0)}
-                    </span>
-                    <div className="w-6 h-6 rounded-lg bg-white flex items-center justify-center p-0.5 shadow-xs">
-                      <div className="w-full h-full bg-[#004c8f] rounded flex items-center justify-center text-[8px] font-black text-white">H</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between my-auto">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-6 rounded-md border border-amber-200/60 relative overflow-hidden flex items-center justify-center shadow-xs" style={{ background: 'linear-gradient(135deg, #fef9c3 0%, #fde047 40%, #ca8a04 100%)' }}>
-                      <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-[2px] p-[2px] opacity-40">
-                        <div className="border-b border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-b border-l border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-l border-amber-950/40 rounded-2xs"></div>
-                      </div>
-                      <div className="w-2.5 h-2 rounded-xs border border-amber-950/30 bg-amber-200/50"></div>
-                    </div>
-                    <svg className="w-4 h-4 text-blue-200/80 transform rotate-90" fill="currentColor" viewBox="0 0 24 24"><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4"></path><path d="M6 12c0-3.31 2.69-6 6-6s6 2.69 6 6"></path></svg>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[8px] uppercase tracking-wider text-blue-200/70 font-semibold">Available Balance</p>
-                    <span className="text-lg font-extrabold font-mono tracking-tight text-white tabular-nums">
-                      {formatCurrency(balances.kishor_bank || 0)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-end justify-between pt-1 border-t border-blue-400/20 text-[10px]">
-                  <div>
-                    <p className="text-[8px] uppercase tracking-wider text-blue-300/80 font-bold">Cardholder</p>
-                    <p className="font-bold font-mono tracking-wider text-white text-[10px]">DR. KISHOR ANBAZHAKAN</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono tracking-widest text-blue-200 font-semibold text-[10px]">•••• 4192</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* CARD 3: Anbazhakan (Dad) Account */}
-            <div
-              onClick={() => handleCardStackTap('dad_bank')}
-              className={`sticky top-28 rounded-2xl p-3.5 text-white shadow-xl transition-all duration-300 cubic-bezier(0.16, 1, 0.3, 1) relative overflow-hidden border border-teal-400/30 cursor-pointer ${activeExpandedCard === 'dad_bank'
-                ? 'scale-[1.02] z-30 shadow-2xl translate-y-[-8px]'
-                : 'hover:translate-y-[-4px]'
-                }`}
-              style={{
-                background: 'linear-gradient(135deg, #072a31 0%, #0d4653 50%, #051f24 100%)',
-                boxShadow: '0 10px 25px -5px rgba(7, 42, 49, 0.45), inset 0 1px 1px rgba(255,255,255,0.25)'
-              }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-cyan-300/10 to-white/10 pointer-events-none"></div>
-              <div className="absolute -right-8 -top-8 w-32 h-32 bg-cyan-400/15 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div className="relative z-10 flex flex-col justify-between h-[154px]">
-                <div className="flex items-start justify-between pb-1">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black tracking-wider text-teal-200 font-mono">Anbazhakan (Dad) Account</span>
-                      <span className="text-[8px] px-1.5 py-0.2 rounded bg-cyan-400/15 text-teal-200 border border-teal-400/30 font-semibold">Disbursal</span>
-                    </div>
-                    <p className="text-[9px] text-teal-200/70 font-medium mt-0.5">Prize Disbursal Pool / dad_bank</p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold font-mono text-white tabular-nums">
-                      {formatCurrency(balances.dad_bank || 0)}
-                    </span>
-                    <div className="w-6 h-6 rounded-lg bg-[#00b5e2] flex items-center justify-center shadow-xs">
-                      <div className="w-3 h-3 rounded-full bg-[#072a31] relative flex items-center justify-center">
-                        <div className="w-1 h-1.5 bg-[#00b5e2] rounded-xs -mt-0.5"></div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between my-auto">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-6 rounded-md border border-amber-200/60 relative overflow-hidden flex items-center justify-center shadow-xs" style={{ background: 'linear-gradient(135deg, #fef9c3 0%, #fde047 40%, #ca8a04 100%)' }}>
-                      <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-[2px] p-[2px] opacity-40">
-                        <div className="border-b border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-b border-l border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-l border-amber-950/40 rounded-2xs"></div>
-                      </div>
-                      <div className="w-2.5 h-2 rounded-xs border border-amber-950/30 bg-amber-200/50"></div>
-                    </div>
-                    <svg className="w-4 h-4 text-teal-200/80 transform rotate-90" fill="currentColor" viewBox="0 0 24 24"><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4"></path><path d="M6 12c0-3.31 2.69-6 6-6s6 2.69 6 6"></path></svg>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[8px] uppercase tracking-wider text-teal-200/70 font-semibold">Available Balance</p>
-                    <span className="text-lg font-extrabold font-mono tracking-tight text-white tabular-nums">
-                      {formatCurrency(balances.dad_bank || 0)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-end justify-between pt-1 border-t border-teal-400/20 text-[10px]">
-                  <div>
-                    <p className="text-[8px] uppercase tracking-wider text-teal-300/80 font-bold">Cardholder</p>
-                    <p className="font-bold font-mono tracking-wider text-white text-[10px]">ANBAZHAKAN (DAD)</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono tracking-widest text-teal-200 font-semibold text-[10px]">•••• 8821</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* CARD 4: Parimalam (Mom) Account */}
-            <div
-              onClick={() => handleCardStackTap('mom_bank')}
-              className={`sticky top-32 rounded-2xl p-3.5 text-white shadow-xl transition-all duration-300 cubic-bezier(0.16, 1, 0.3, 1) relative overflow-hidden border border-rose-400/30 cursor-pointer ${activeExpandedCard === 'mom_bank'
-                ? 'scale-[1.02] z-30 shadow-2xl translate-y-[-8px]'
-                : 'hover:translate-y-[-4px]'
-                }`}
-              style={{
-                background: 'linear-gradient(135deg, #420a15 0%, #721424 50%, #30060e 100%)',
-                boxShadow: '0 10px 25px -5px rgba(66, 10, 21, 0.45), inset 0 1px 1px rgba(255,255,255,0.25)'
-              }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-amber-200/10 to-white/10 pointer-events-none"></div>
-              <div className="absolute -right-8 -top-8 w-32 h-32 bg-rose-500/15 rounded-full blur-2xl pointer-events-none"></div>
-
-              <div className="relative z-10 flex flex-col justify-between h-[154px]">
-                <div className="flex items-start justify-between pb-1">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black tracking-wider text-rose-200 font-mono">Parimalam (Mom) Account</span>
-                      <span className="text-[8px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-200 border border-rose-400/30 font-semibold">Reserve</span>
-                    </div>
-                    <p className="text-[9px] text-rose-200/70 font-medium mt-0.5">Emergency Reserve / mom_bank</p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold font-mono text-white tabular-nums">
-                      {formatCurrency(balances.mom_bank || 0)}
-                    </span>
-                    <div className="w-6 h-6 rounded-lg bg-[#b02a30] border border-amber-400/40 flex items-center justify-center shadow-xs">
-                      <span className="text-[9px] font-black text-amber-200 font-mono">i</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between my-auto">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-6 rounded-md border border-amber-200/60 relative overflow-hidden flex items-center justify-center shadow-xs" style={{ background: 'linear-gradient(135deg, #fef9c3 0%, #fde047 40%, #ca8a04 100%)' }}>
-                      <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-[2px] p-[2px] opacity-40">
-                        <div className="border-b border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-b border-l border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-r border-amber-950/40 rounded-2xs"></div>
-                        <div className="border-t border-l border-amber-950/40 rounded-2xs"></div>
-                      </div>
-                      <div className="w-2.5 h-2 rounded-xs border border-amber-950/30 bg-amber-200/50"></div>
-                    </div>
-                    <svg className="w-4 h-4 text-rose-200/80 transform rotate-90" fill="currentColor" viewBox="0 0 24 24"><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4"></path><path d="M6 12c0-3.31 2.69-6 6-6s6 2.69 6 6"></path></svg>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[8px] uppercase tracking-wider text-rose-200/70 font-semibold">Available Balance</p>
-                    <span className="text-lg font-extrabold font-mono tracking-tight text-white tabular-nums">
-                      {formatCurrency(balances.mom_bank || 0)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-end justify-between pt-1 border-t border-rose-400/20 text-[10px]">
-                  <div>
-                    <p className="text-[8px] uppercase tracking-wider text-rose-300/80 font-bold">Cardholder</p>
-                    <p className="font-bold font-mono tracking-wider text-white text-[10px]">PARIMALAM (MOM)</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono tracking-widest text-rose-200 font-semibold text-[10px]">•••• 3094</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            </>
-            )}
-
+              canViewTreasury={canViewTreasury}
+              canViewCashBox={canViewCashBox}
+              canViewBanks={canViewBanks}
+              formatCurrency={formatCurrency}
+            />
           </div>
         </section>
         )}
 
         {/* 4. Mobile Physical Note Denomination Counter Card */}
         {canReconcile && (
-        <section data-action="treasury:reconcile" className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-card space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs">🧮</span>
-              <div>
-                <h3 className="text-xs font-bold text-slate-900">Physical Cash Counter</h3>
-                <p className="text-[10px] text-slate-500">Live note counter vs Cash Box</p>
+          <section data-action="treasury:reconcile" className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-card space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs">🧮</span>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900">Physical Cash Counter</h3>
+                  <p className="text-[10px] text-slate-500">Live note counter vs Cash Box</p>
+                </div>
               </div>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cashDisparity === 0
+                ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                : 'text-rose-700 bg-rose-50 border-rose-200'
+                }`}>
+                {cashDisparity === 0 ? '₹0 Variance' : `${formatCurrency(cashDisparity)}`}
+              </span>
             </div>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cashDisparity === 0
-              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-              : 'text-rose-700 bg-rose-50 border-rose-200'
-              }`}>
-              {cashDisparity === 0 ? '₹0 Variance' : `${formatCurrency(cashDisparity)}`}
-            </span>
-          </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-            <span>Total Count: <strong className="font-mono text-slate-900">{formatCurrency(calculatedPhysicalCash)}</strong></span>
-            <button 
-              type="button"
-              onClick={() => setActiveModal('denominations')}
-              className="text-xs font-bold text-brand-600 hover:text-brand-700 cursor-pointer"
-            >
-              Open Full Tally Keypad →
-            </button>
-          </div>
-        </section>
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+              <span>Total Count: <strong className="font-mono text-slate-900">{formatCurrency(calculatedPhysicalCash)}</strong></span>
+              <button
+                type="button"
+                onClick={() => setActiveModal('denominations')}
+                className="text-xs font-bold text-brand-600 hover:text-brand-700 cursor-pointer"
+              >
+                Open Full Tally Keypad →
+              </button>
+            </div>
+          </section>
         )}
 
         {/* 5. Mobile Personal Expenses & Floating Capital Tracker */}
@@ -2507,321 +2241,255 @@ export default function CashVaultLedger() {
           </div>
         </section>
 
-        {/* 2. Desktop Four Financial Vault Cards */}
-        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {/* VAULT 1 */}
-          {canViewCashBox && (
-            <div data-action="treasury:view_cash_box" className="relative overflow-hidden rounded-2xl bg-gradient-to-tr from-slate-900 via-slate-800 to-emerald-950 p-5 text-white shadow-xl border border-emerald-500/25 flex flex-col justify-between transition-all group min-h-[224px]">
-              <div className="absolute -right-12 -top-12 w-36 h-36 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none"></div>
-              <div className="absolute -left-10 -bottom-10 w-28 h-28 bg-brand-500/10 rounded-full blur-xl pointer-events-none"></div>
-
-              <div className="relative z-10 flex items-start justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-7 rounded-md bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 p-0.5 shadow-sm border border-amber-300/60 flex flex-col justify-between overflow-hidden flex-shrink-0">
-                    <div className="flex justify-between items-center h-full">
-                      <div className="w-2.5 h-full border-r border-amber-700/40"></div>
-                      <div className="flex-1 h-2 border-y border-amber-700/40 mx-0.5"></div>
-                      <div className="w-2.5 h-full border-l border-amber-700/40"></div>
-                    </div>
-                  </div>
-                  <svg className="w-4 h-4 text-emerald-400/80 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path d="M8.5 14.5A2.5 2.5 0 0011 12a2.5 2.5 0 00-2.5-2.5M5.5 17.5A6.5 6.5 0 0012 11a6.5 6.5 0 00-6.5-6.5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8"></path>
-                  </svg>
-                </div>
-                <div className="text-right">
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold tracking-wide backdrop-blur-md">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    Safe #01 · cash_in_hand
-                  </span>
-                  <span className="text-[9px] text-emerald-200/80 font-medium block mt-0.5">Physical Liquid Safe</span>
-                </div>
+        {/* 2. Desktop Uiverse Stitched Wallet & Four Vaults Hub */}
+        {(canViewCashBox || canViewBanks) && (
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              {/* Left: Interactive Uiverse Wallet Pocket */}
+              <div className="lg:col-span-5 flex flex-col items-center justify-center rounded-2xl bg-slate-50/80 border border-slate-200/70 px-4">
+                <TreasuryWalletPocket
+                  balances={balances}
+                  totalTreasuryBalance={totalTreasuryBalance}
+                  selectedWalletFilter={selectedWalletFilter}
+                  onSelectWallet={(w) => setSelectedWalletFilter(w)}
+                  canViewTreasury={canViewTreasury}
+                  canViewCashBox={canViewCashBox}
+                  canViewBanks={canViewBanks}
+                  formatCurrency={formatCurrency}
+                />
               </div>
 
-              <div className="relative z-10 my-3">
-                {balances.cash_in_hand > (securityConfig?.cashBoxSafetyThreshold || 150000) && (
-                  <div className="mb-2 px-2.5 py-1 rounded-xl bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-bold flex items-center justify-between shadow-xs">
-                    <span className="flex items-center gap-1.5">
-                      <span>⚠️</span>
-                      <span>Exceeds Safety Threshold (&gt; ₹{(securityConfig?.cashBoxSafetyThreshold || 150000).toLocaleString('en-IN')})</span>
-                    </span>
-                    <span className="text-[9px] uppercase tracking-wider text-amber-300 font-extrabold underline">Relocate</span>
-                  </div>
-                )}
-                <div className="flex items-baseline justify-between">
+              {/* Right: Vault Directory Controls & Status Summary */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400">Available Balance</p>
-                    <p className="text-2xl font-black font-display tracking-tight text-white tabular-nums mt-0.5">
-                      {formatCurrency(balances.cash_in_hand || 0)}
+                    <h3 className="font-display font-bold text-base text-slate-900">Treasury Vaults Pocket (4 Accounts)</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Hover or click any card in the stitched pocket to preview its balance and filter the Audit Ledger below.
                     </p>
                   </div>
-                  {pendingRelocations.length > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold tabular-nums">
-                      +{formatCurrency(pendingRelocations.reduce((s, r) => s + r.amount, 0))} in-transit
+                  {selectedWalletFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedWalletFilter('all')}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Clear Filter
+                    </button>
+                  )}
+                </div>
+
+                {canViewCashBox && balances.cash_in_hand > (securityConfig?.cashBoxSafetyThreshold || 150000) && (
+                  <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <span>⚠️</span>
+                      <span>Physical Cash Box exceeds safety threshold (&gt; ₹{(securityConfig?.cashBoxSafetyThreshold || 150000).toLocaleString('en-IN')})</span>
                     </span>
+                    {canMoveMoney && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModal('atm')}
+                        className="text-[11px] uppercase tracking-wider text-amber-900 font-extrabold underline cursor-pointer"
+                      >
+                        Relocate
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {canViewCashBox && (
+                    <div
+                      data-action="treasury:view_cash_box"
+                      onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'cash_in_hand' ? 'all' : 'cash_in_hand')}
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                        selectedWalletFilter === 'cash_in_hand'
+                          ? 'bg-indigo-50/70 border-[#635bff] ring-2 ring-[#635bff]/20'
+                          : 'bg-slate-50/70 hover:bg-white border-slate-200/80'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#635bff] shrink-0" />
+                          <span className="text-xs font-bold text-slate-900 truncate">Physical Cash Box</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 font-mono">Safe #01 · cash_in_hand</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-black font-mono text-slate-900 tabular-nums">
+                          {formatCurrency(balances.cash_in_hand || 0)}
+                        </p>
+                        {canReconcile && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveModal('denominations');
+                            }}
+                            className="text-[10px] font-bold text-brand-600 hover:underline mt-0.5 cursor-pointer"
+                          >
+                            Count Notes
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {canViewBanks && (
+                    <>
+                      <div
+                        data-action="treasury:view_banks"
+                        onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'kishor_bank' ? 'all' : 'kishor_bank')}
+                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          selectedWalletFilter === 'kishor_bank'
+                            ? 'bg-emerald-50/70 border-[#9bd86a] ring-2 ring-[#9bd86a]/30'
+                            : 'bg-slate-50/70 hover:bg-white border-slate-200/80'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#9bd86a] shrink-0" />
+                            <span className="text-xs font-bold text-slate-900 truncate">Dr. Kishor Account</span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 font-mono">Primary UPI · •••• 4192</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-black font-mono text-slate-900 tabular-nums">
+                            {formatCurrency(balances.kishor_bank || 0)}
+                          </p>
+                          <span className="text-[10px] font-semibold text-emerald-600">Statement</span>
+                        </div>
+                      </div>
+
+                      <div
+                        data-action="treasury:view_banks"
+                        onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'dad_bank' ? 'all' : 'dad_bank')}
+                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          selectedWalletFilter === 'dad_bank'
+                            ? 'bg-sky-50/80 border-[#0079c1] ring-2 ring-[#0079c1]/20'
+                            : 'bg-slate-50/70 hover:bg-white border-slate-200/80'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#0079c1] shrink-0" />
+                            <span className="text-xs font-bold text-slate-900 truncate">Anbazhakan (Dad) Bank</span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 font-mono">Prize Disbursal · •••• 8821</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-black font-mono text-slate-900 tabular-nums">
+                            {formatCurrency(balances.dad_bank || 0)}
+                          </p>
+                          <span className="text-[10px] font-semibold text-sky-700">Statement</span>
+                        </div>
+                      </div>
+
+                      <div
+                        data-action="treasury:view_banks"
+                        onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'mom_bank' ? 'all' : 'mom_bank')}
+                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          selectedWalletFilter === 'mom_bank'
+                            ? 'bg-blue-50/70 border-[#003087] ring-2 ring-[#003087]/20'
+                            : 'bg-slate-50/70 hover:bg-white border-slate-200/80'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-[#003087] shrink-0" />
+                            <span className="text-xs font-bold text-slate-900 truncate">Parimalam (Mom) Bank</span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 font-mono">Reserve Vault · •••• 3094</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-black font-mono text-slate-900 tabular-nums">
+                            {formatCurrency(balances.mom_bank || 0)}
+                          </p>
+                          <span className="text-[10px] font-semibold text-[#003087]">Statement</span>
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
-
-              <div className="relative z-10 pt-2.5 border-t border-white/10 flex items-end justify-between">
-                <div>
-                  <p className="font-mono text-xs tracking-wider text-slate-300 font-semibold">VAULT-01 •••• SAFE</p>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-emerald-300 mt-0.5">PHYSICAL CASH BOX</p>
-                </div>
-                {canReconcile && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('denominations')}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold text-xs border border-white/15 backdrop-blur-md transition-all shadow-sm cursor-pointer"
-                  >
-                    Count Notes
-                  </button>
-                )}
-              </div>
             </div>
-          )}
-
-          {canViewBanks && (
-            <>
-              {/* VAULT 2 */}
-              <div data-action="treasury:view_banks" className="relative overflow-hidden rounded-2xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-brand-900 p-5 text-white shadow-xl border border-indigo-500/30 flex flex-col justify-between transition-all group min-h-[224px]">
-                <div className="absolute -right-12 -top-12 w-36 h-36 bg-brand-500/20 rounded-full blur-2xl pointer-events-none"></div>
-                <div className="absolute -left-10 -bottom-10 w-28 h-28 bg-indigo-500/15 rounded-full blur-xl pointer-events-none"></div>
-
-                <div className="relative z-10 flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-7 rounded-md bg-gradient-to-br from-slate-200 via-slate-300 to-slate-400 p-0.5 shadow-sm border border-slate-200/80 flex flex-col justify-between overflow-hidden flex-shrink-0">
-                      <div className="flex justify-between items-center h-full">
-                        <div className="w-2.5 h-full border-r border-slate-500/40"></div>
-                        <div className="flex-1 h-2 border-y border-slate-500/40 mx-0.5"></div>
-                        <div className="w-2.5 h-full border-l border-slate-500/40"></div>
-                      </div>
-                    </div>
-                    <svg className="w-4 h-4 text-indigo-300/80 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path d="M8.5 14.5A2.5 2.5 0 0011 12a2.5 2.5 0 00-2.5-2.5M5.5 17.5A6.5 6.5 0 0012 11a6.5 6.5 0 00-6.5-6.5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8"></path>
-                    </svg>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-brand-500/30 border border-brand-400/40 text-brand-200 text-[9px] font-bold">
-                      Primary UPI / Collections
-                    </span>
-                    <span className="text-[9px] text-indigo-200/80 font-mono block mt-0.5">kishor_bank</span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 my-3">
-                  <div className="flex items-baseline justify-between">
-                    <div>
-                      <p className="text-[10px] uppercase font-bold tracking-widest text-indigo-200/70">Available Balance</p>
-                      <p className="text-2xl font-black font-display tracking-tight text-white tabular-nums mt-0.5">
-                        {formatCurrency(balances.kishor_bank || 0)}
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-semibold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                      Auto-recon Active
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 pt-2.5 border-t border-white/10 flex items-end justify-between">
-                  <div>
-                    <p className="font-mono text-xs tracking-wider text-slate-200 font-semibold">•••• •••• •••• 4192</p>
-                    <p className="text-[11px] font-black uppercase tracking-wider text-indigo-200 mt-0.5">DR. KISHOR ACCOUNT</p>
-                  </div>
-                  <button
-                    onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'kishor_bank' ? 'all' : 'kishor_bank')}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold text-xs border border-white/15 backdrop-blur-md transition-all shadow-sm cursor-pointer"
-                  >
-                    Statement
-                  </button>
-                </div>
-              </div>
-
-              {/* VAULT 3 */}
-              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-tr from-slate-900 via-slate-800 to-indigo-950 p-5 text-white shadow-xl border border-indigo-400/25 flex flex-col justify-between transition-all group min-h-[224px]">
-                <div className="absolute -right-12 -top-12 w-36 h-36 bg-emerald-400/15 rounded-full blur-2xl pointer-events-none"></div>
-                <div className="absolute -left-10 -bottom-10 w-28 h-28 bg-brand-600/15 rounded-full blur-xl pointer-events-none"></div>
-
-                <div className="relative z-10 flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-7 rounded-md bg-gradient-to-br from-slate-200 via-slate-300 to-slate-400 p-0.5 shadow-sm border border-slate-200/80 flex flex-col justify-between overflow-hidden flex-shrink-0">
-                      <div className="flex justify-between items-center h-full">
-                        <div className="w-2.5 h-full border-r border-slate-500/40"></div>
-                        <div className="flex-1 h-2 border-y border-slate-500/40 mx-0.5"></div>
-                        <div className="w-2.5 h-full border-l border-slate-500/40"></div>
-                      </div>
-                    </div>
-                    <svg className="w-4 h-4 text-emerald-300/80 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path d="M8.5 14.5A2.5 2.5 0 0011 12a2.5 2.5 0 00-2.5-2.5M5.5 17.5A6.5 6.5 0 0012 11a6.5 6.5 0 00-6.5-6.5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8"></path>
-                    </svg>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[9px] font-bold">
-                      Prize Disbursal
-                    </span>
-                    <span className="text-[9px] text-slate-300 font-mono block mt-0.5">dad_bank</span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 my-3">
-                  <div className="flex items-baseline justify-between">
-                    <div>
-                      <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400">Available Balance</p>
-                      <p className="text-2xl font-black font-display tracking-tight text-white tabular-nums mt-0.5">
-                        {formatCurrency(balances.dad_bank || 0)}
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700 text-slate-300 text-[10px] font-medium">
-                      Prize Disbursal Vault
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 pt-2.5 border-t border-white/10 flex items-end justify-between">
-                  <div>
-                    <p className="font-mono text-xs tracking-wider text-slate-200 font-semibold">•••• •••• •••• 8821</p>
-                    <p className="text-[11px] font-black uppercase tracking-wider text-emerald-300 mt-0.5">ANBAZHAKAN (DAD) ACCOUNT</p>
-                  </div>
-                  <button
-                    onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'dad_bank' ? 'all' : 'dad_bank')}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold text-xs border border-white/15 backdrop-blur-md transition-all shadow-sm cursor-pointer"
-                  >
-                    Statement
-                  </button>
-                </div>
-              </div>
-
-              {/* VAULT 4 */}
-              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-tr from-slate-900 via-rose-950 to-slate-900 p-5 text-white shadow-xl border border-rose-500/30 flex flex-col justify-between transition-all group min-h-[224px]">
-                <div className="absolute -right-12 -top-12 w-36 h-36 bg-amber-400/15 rounded-full blur-2xl pointer-events-none"></div>
-                <div className="absolute -left-10 -bottom-10 w-28 h-28 bg-rose-500/15 rounded-full blur-xl pointer-events-none"></div>
-
-                <div className="relative z-10 flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-7 rounded-md bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 p-0.5 shadow-sm border border-amber-300/60 flex flex-col justify-between overflow-hidden flex-shrink-0">
-                      <div className="flex justify-between items-center h-full">
-                        <div className="w-2.5 h-full border-r border-amber-700/40"></div>
-                        <div className="flex-1 h-2 border-y border-amber-700/40 mx-0.5"></div>
-                        <div className="w-2.5 h-full border-l border-amber-700/40"></div>
-                      </div>
-                    </div>
-                    <svg className="w-4 h-4 text-amber-300/80 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path d="M8.5 14.5A2.5 2.5 0 0011 12a2.5 2.5 0 00-2.5-2.5M5.5 17.5A6.5 6.5 0 0012 11a6.5 6.5 0 00-6.5-6.5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8"></path>
-                    </svg>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[9px] font-bold">
-                      Emergency Reserve
-                    </span>
-                    <span className="text-[9px] text-amber-200/90 font-mono block mt-0.5">mom_bank</span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 my-3">
-                  <div className="flex items-baseline justify-between">
-                    <div>
-                      <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400">Available Balance</p>
-                      <p className="text-2xl font-black font-display tracking-tight text-white tabular-nums mt-0.5">
-                        {formatCurrency(balances.mom_bank || 0)}
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-200 text-[10px] font-semibold">
-                      Kai Iruppu Reserve
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 pt-2.5 border-t border-white/10 flex items-end justify-between">
-                  <div>
-                    <p className="font-mono text-xs tracking-wider text-slate-200 font-semibold">•••• •••• •••• 3094</p>
-                    <p className="text-[11px] font-black uppercase tracking-wider text-amber-300 mt-0.5">PARIMALAM (MOM) ACCOUNT</p>
-                  </div>
-                  <button
-                    onClick={() => setSelectedWalletFilter(selectedWalletFilter === 'mom_bank' ? 'all' : 'mom_bank')}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold text-xs border border-white/15 backdrop-blur-md transition-all shadow-sm cursor-pointer"
-                  >
-                    Statement
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
+          </section>
+        )}
 
         {/* 3. Desktop Split Section: Denominations & Personal Draws */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Denominations (7 cols) */}
           {canReconcile && (
-          <div data-action="treasury:reconcile" className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-sm">
-                  🧮
+            <div data-action="treasury:reconcile" className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-sm">
+                    🧮
+                  </div>
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-slate-900">Physical Cash Denomination Reconciler</h3>
+                    <p className="text-[11px] text-slate-500">Live note tallying against Physical Cash Box registered balance ({formatCurrency(balances.cash_in_hand || 0)})</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-slate-900">Physical Cash Denomination Reconciler</h3>
-                  <p className="text-[11px] text-slate-500">Live note tallying against Physical Cash Box registered balance ({formatCurrency(balances.cash_in_hand || 0)})</p>
-                </div>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${cashDisparity === 0
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : cashDisparity > 0
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}>
+                  <span className={`w-2 h-2 rounded-full ${cashDisparity === 0 ? 'bg-emerald-500' : cashDisparity > 0 ? 'bg-blue-500' : 'bg-rose-500'}`}></span>
+                  {cashDisparity === 0 ? 'Perfect Match (₹0 Variance)' : `${cashDisparity > 0 ? '+' : ''}${formatCurrency(cashDisparity)} Variance`}
+                </span>
               </div>
-              <span className={`px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${cashDisparity === 0
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : cashDisparity > 0
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
-                <span className={`w-2 h-2 rounded-full ${cashDisparity === 0 ? 'bg-emerald-500' : cashDisparity > 0 ? 'bg-blue-500' : 'bg-rose-500'}`}></span>
-                {cashDisparity === 0 ? 'Perfect Match (₹0 Variance)' : `${cashDisparity > 0 ? '+' : ''}${formatCurrency(cashDisparity)} Variance`}
-              </span>
-            </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
-              {[500, 200, 100, 50, 20, 10].map((note) => (
-                <div key={note} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-800">₹{note} Note</span>
-                    <span className="text-[10px] font-mono text-slate-500">x {denominations[note] || 0}</span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
+                {[500, 200, 100, 50, 20, 10].map((note) => (
+                  <div key={note} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">₹{note} Note</span>
+                      <span className="text-[10px] font-mono text-slate-500">x {denominations[note] || 0}</span>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        value={denominations[note] || ''}
+                        onChange={(e) => setDenominations(prev => ({ ...prev, [note]: parseInt(e.target.value) || 0 }))}
+                        className="w-full text-xs bg-white border border-slate-300 rounded-lg py-1 px-2 font-mono font-bold text-slate-800 focus:ring-brand-500 focus:border-brand-500"
+                      />
+                    </div>
+                    <div className="mt-1.5 text-right font-mono text-xs font-bold text-slate-900">
+                      {formatCurrency((denominations[note] || 0) * note)}
+                    </div>
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      value={denominations[note] || ''}
-                      onChange={(e) => setDenominations(prev => ({ ...prev, [note]: parseInt(e.target.value) || 0 }))}
-                      className="w-full text-xs bg-white border border-slate-300 rounded-lg py-1 px-2 font-mono font-bold text-slate-800 focus:ring-brand-500 focus:border-brand-500"
-                    />
-                  </div>
-                  <div className="mt-1.5 text-right font-mono text-xs font-bold text-slate-900">
-                    {formatCurrency((denominations[note] || 0) * note)}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
 
-            <div className="p-3 rounded-xl bg-slate-100/80 border border-slate-200 flex items-center justify-between text-xs flex-wrap gap-2">
-              <div className="flex items-center gap-4">
-                <span>Total Counted Notes: <strong className="text-slate-900 font-mono">{formatCurrency(calculatedPhysicalCash)}</strong></span>
-                <span className="text-slate-300">|</span>
-                <span>Physical Cash Box: <strong className="text-slate-900 font-mono">{formatCurrency(balances.cash_in_hand || 0)}</strong></span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setDenominations({ 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 })}
-                  className="px-3 py-1 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-lg border border-slate-200 text-xs shadow-2xs cursor-pointer"
-                >
-                  Reset
-                </button>
-                <button
-                  onClick={() => {
-                    triggerHapticFeedback('success');
-                    alert(`✓ Physical cash tally of ${formatCurrency(calculatedPhysicalCash)} stamped successfully! Variance: ${formatCurrency(cashDisparity)}`);
-                  }}
-                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs shadow-xs cursor-pointer"
-                >
-                  Save Physical Tally Stamp
-                </button>
+              <div className="p-3 rounded-xl bg-slate-100/80 border border-slate-200 flex items-center justify-between text-xs flex-wrap gap-2">
+                <div className="flex items-center gap-4">
+                  <span>Total Counted Notes: <strong className="text-slate-900 font-mono">{formatCurrency(calculatedPhysicalCash)}</strong></span>
+                  <span className="text-slate-300">|</span>
+                  <span>Physical Cash Box: <strong className="text-slate-900 font-mono">{formatCurrency(balances.cash_in_hand || 0)}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setDenominations({ 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 })}
+                    className="px-3 py-1 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-lg border border-slate-200 text-xs shadow-2xs cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    onClick={() => {
+                      triggerHapticFeedback('success');
+                      alert(`✓ Physical cash tally of ${formatCurrency(calculatedPhysicalCash)} stamped successfully! Variance: ${formatCurrency(cashDisparity)}`);
+                    }}
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs shadow-xs cursor-pointer"
+                  >
+                    Save Physical Tally Stamp
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
           )}
 
           {/* Right: Personal Draws & Float */}

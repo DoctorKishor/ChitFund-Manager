@@ -1,0 +1,387 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-top: 88px;
+  padding-bottom: 42px;
+}
+
+.wallet {
+  position: relative;
+  width: 280px;
+  height: 268px;
+  cursor: pointer;
+  perspective: 1000px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transition: transform 0.4s ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.wallet::after {
+  content: "Hover to see Balance";
+  position: absolute;
+  bottom: -30px;
+  font-style: italic;
+  color: #003087;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .wallet::after {
+    content: "Tap wallet to see Balance";
+  }
+}
+
+.walletOpen::after {
+  content: "Tap card to filter ledger";
+}
+
+@keyframes slideIntoPocket {
+  0% {
+    transform: translateY(-100px);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.walletBack {
+  position: absolute;
+  bottom: 0;
+  width: 280px;
+  height: 215px;
+  background: #1e341e;
+  border-radius: 22px 22px 60px 60px;
+  z-index: 5;
+  box-shadow:
+    inset 0 25px 35px rgba(0, 0, 0, 0.4),
+    inset 0 5px 15px rgba(0, 0, 0, 0.5);
+}
+
+.card {
+  position: absolute;
+  width: 260px;
+  height: 140px;
+  left: 10px;
+  border-radius: 16px;
+  padding: 16px 18px;
+  color: white;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.3),
+    0 -4px 15px rgba(0, 0, 0, 0.12);
+  transition:
+    transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease,
+    z-index 0s;
+  animation: slideIntoPocket 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  cursor: pointer;
+}
+
+.cardInner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.cardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  gap: 8px;
+}
+
+.cardTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip {
+  width: 32px;
+  height: 24px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cardBottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.cardInfo {
+  min-width: 0;
+}
+
+.label {
+  font-size: 8px;
+  opacity: 0.75;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+  display: block;
+}
+
+.value {
+  font-size: 10px;
+  font-weight: 600;
+  display: block;
+  white-space: nowrap;
+}
+
+.cardNumberWrapper {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.hiddenStars {
+  font-size: 15px;
+  letter-spacing: 2px;
+  font-family: monospace;
+  white-space: nowrap;
+}
+
+.cardNumber {
+  display: none;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  font-family: monospace;
+  white-space: nowrap;
+}
+
+/* 4-card Uiverse Palette Slots */
+.cashSlot {
+  background: #635bff;
+  bottom: 118px;
+  z-index: 10;
+  animation-delay: 0.08s;
+}
+
+.kishorSlot {
+  background: #9bd86a;
+  color: #ffffff;
+  bottom: 92px;
+  z-index: 20;
+  animation-delay: 0.16s;
+}
+
+.dadSlot {
+  background: #0079c1;
+  color: #ffffff;
+  bottom: 66px;
+  z-index: 30;
+  animation-delay: 0.24s;
+}
+
+.momSlot {
+  background: #ffffff;
+  color: #003087;
+  bottom: 40px;
+  z-index: 40;
+  animation-delay: 0.32s;
+}
+
+.momSlot .chip {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 48, 135, 0.1);
+}
+
+.momSlot .label {
+  color: #8c979d;
+  opacity: 1;
+}
+
+.pocket {
+  position: absolute;
+  bottom: 0;
+  width: 280px;
+  height: 160px;
+  z-index: 50;
+  filter: drop-shadow(0 15px 25px rgba(20, 40, 20, 0.4));
+}
+
+.pocketSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pocketContent {
+  position: absolute;
+  top: 42px;
+  width: 100%;
+  text-align: center;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.balanceBox {
+  position: relative;
+  height: 26px;
+  width: 100%;
+}
+
+.balanceStars {
+  color: #839e7b;
+  font-size: 24px;
+  letter-spacing: 4px;
+  line-height: 26px;
+  transition: 0.3s;
+}
+
+.balanceReal {
+  color: #a7c59e;
+  font-size: 21px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  opacity: 0;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, 10px);
+  transition: 0.3s;
+  white-space: nowrap;
+  line-height: 26px;
+}
+
+.pocketSubtitle {
+  color: #698263;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.eyeIconWrapper {
+  margin-top: 4px;
+  height: 20px;
+  width: 20px;
+  position: relative;
+  opacity: 0.35;
+  transition: 0.3s;
+}
+
+.eyeIcon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  stroke: #3be60b;
+  transition: 0.3s;
+}
+
+.eyeOpen {
+  opacity: 0;
+}
+
+/* Hover AND Open States */
+.wallet:hover,
+.walletOpen {
+  transform: translateY(-5px);
+}
+
+.wallet:hover .eyeIconWrapper,
+.walletOpen .eyeIconWrapper {
+  opacity: 1;
+}
+
+.wallet:hover .cashSlot,
+.walletOpen .cashSlot {
+  transform: translateY(-82px) rotate(-3deg);
+}
+
+.wallet:hover .kishorSlot,
+.walletOpen .kishorSlot {
+  transform: translateY(-58px) rotate(2deg);
+}
+
+.wallet:hover .dadSlot,
+.walletOpen .dadSlot {
+  transform: translateY(-34px) rotate(-1.5deg);
+}
+
+.wallet:hover .momSlot,
+.walletOpen .momSlot {
+  transform: translateY(-10px);
+}
+
+.card:hover,
+.cardSelected {
+  z-index: 100 !important;
+  transition-delay: 0s !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    0 12px 26px rgba(0, 0, 0, 0.25);
+}
+
+.wallet:hover .cashSlot:hover,
+.walletOpen .cashSlot.cardSelected {
+  transform: translateY(-76px) scale(1.05) rotate(0deg);
+}
+
+.wallet:hover .kishorSlot:hover,
+.walletOpen .kishorSlot.cardSelected {
+  transform: translateY(-76px) scale(1.05) rotate(0deg);
+}
+
+.wallet:hover .dadSlot:hover,
+.walletOpen .dadSlot.cardSelected {
+  transform: translateY(-68px) scale(1.05) rotate(0deg);
+}
+
+.wallet:hover .momSlot:hover,
+.walletOpen .momSlot.cardSelected {
+  transform: translateY(-60px) scale(1.05) rotate(0deg);
+}
+
+.card:hover .hiddenStars,
+.cardSelected .hiddenStars {
+  display: none;
+}
+
+.card:hover .cardNumber,
+.cardSelected .cardNumber {
+  display: block;
+}
+
+.wallet:hover .balanceStars,
+.walletOpen .balanceStars {
+  opacity: 0;
+}
+
+.wallet:hover .balanceReal,
+.walletOpen .balanceReal {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.wallet:hover .eyeSlash,
+.walletOpen .eyeSlash {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.wallet:hover .eyeOpen,
+.walletOpen .eyeOpen {
+  opacity: 1 !important;
+  transform: scale(1.1);
+}
