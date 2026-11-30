@@ -84,12 +84,16 @@ export interface ReportsCenterProps {
 
 export default function ReportsCenter({ initialSubtab, onSubtabChange }: ReportsCenterProps = {}) {
   const { profile, canPerformAction } = useAuth();
+  const canViewReports = canPerformAction('reports:view');
   const canViewPnl = canPerformAction('reports:view_pnl');
+  const canExportReports = canPerformAction('reports:export');
   const canExportChecklist = canPerformAction('reports:export_checklist');
   const canExportLedger = canPerformAction('reports:export_ledger');
   const canViewDefaulters = canPerformAction('reports:view_defaulters');
   const canViewReceipts = canPerformAction('reports:view_receipts');
   const canViewAuditLogs = canPerformAction('reports:view_audit_logs');
+  const canSendDueAlerts = canPerformAction('communication:due_alerts');
+  const canViewMonthlyHub = canViewReports || canExportChecklist || canViewPnl || canExportLedger || canExportReports;
   const { balances } = useWallet();
   const { organizationName: organizerCompanyName, organizationInitials: organizerInitials } = useOrganization();
   const [activeSubtab, setActiveSubtab] = useState<ReportSubtab>(() => {
@@ -135,12 +139,12 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
 
   // Fallback to permitted subtab if active subtab is restricted
   useEffect(() => {
-    if (activeSubtab === 'monthly' && !canExportChecklist) {
+    if (activeSubtab === 'monthly' && !canViewMonthlyHub) {
       if (canViewDefaulters) handleSelectSubtab('defaulters');
       else if (canViewReceipts) handleSelectSubtab('receipts');
       else if (canViewAuditLogs) handleSelectSubtab('system_log');
     }
-  }, [activeSubtab, canExportChecklist, canViewReceipts, canViewDefaulters, canViewAuditLogs]);
+  }, [activeSubtab, canViewMonthlyHub, canViewReceipts, canViewDefaulters, canViewAuditLogs]);
 
   // Supabase Data State
   const [loading, setLoading] = useState<boolean>(true);
@@ -2489,7 +2493,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
 
             {/* 4 Multi-Dimension Reporting Subtabs Pills */}
             <nav className="flex items-center gap-1.5">
-              {canExportChecklist && (
+              {canViewMonthlyHub && (
                 <button
                   onClick={() => handleSelectSubtab('monthly')}
                   className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-all cursor-pointer ${
@@ -2576,15 +2580,22 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 pointer-events-none" />
             </div>
 
+            {canExportChecklist && (
             <button
+              type="button"
+              data-action="reports:export_checklist"
               onClick={handlePrintPDF}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200/80 transition-all shadow-2xs cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500" />
               <span>Print Audit Sheet</span>
             </button>
+            )}
             
+            {canExportLedger && (
             <button
+              type="button"
+              data-action="reports:export_ledger"
               onClick={handleDownloadPDF}
               disabled={isGeneratingPDF}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white text-xs font-semibold rounded-xl shadow-sm shadow-brand-500/25 transition-all cursor-pointer disabled:opacity-50"
@@ -2596,6 +2607,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               )}
               <span>Certified PDF Report</span>
             </button>
+            )}
           </div>
         </header>
 
@@ -2652,7 +2664,10 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                       </svg>
                     </div>
 
+                    {canExportReports && (
                     <button 
+                      type="button"
+                      data-action="reports:export"
                       onClick={handleExportExcel}
                       className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200/80 transition-all shadow-2xs cursor-pointer"
                     >
@@ -2661,8 +2676,12 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                       </svg>
                       <span>Export Excel</span>
                     </button>
+                    )}
 
+                    {canSendDueAlerts && (
                     <button 
+                      type="button"
+                      data-action="communication:due_alerts"
                       onClick={handleBroadcastDueReminders}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-500/20 transition-all cursor-pointer"
                     >
@@ -2671,12 +2690,13 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                       </svg>
                       <span>Broadcast Due Reminders</span>
                     </button>
+                    )}
                   </div>
                 </div>
 
                 {/* Executive Scheme Financial Performance Summary */}
                 {selectedGroup && (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-5 bg-slate-50/70 border-b border-slate-100">
+                  <div className={`grid grid-cols-2 ${canViewPnl ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3 p-5 bg-slate-50/70 border-b border-slate-100`}>
                     <div className="p-3.5 bg-white rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
                         <span>SCHEME POOL</span>
@@ -2716,7 +2736,8 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                       </div>
                     </div>
 
-                    <div className="p-3.5 bg-white rounded-xl border border-slate-200/70 shadow-2xs">
+                    {canViewPnl && (
+                    <div data-action="reports:view_pnl" className="p-3.5 bg-white rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
                         <span>ORGANIZER PROFIT</span>
                         <Coins size={14} className="text-brand-600" />
@@ -2728,6 +2749,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                         Reserved Month 0 Launch Pool
                       </div>
                     </div>
+                    )}
                   </div>
                 )}
 
@@ -2836,15 +2858,18 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                             <div className="flex items-center justify-end gap-2">
                               {row.actionType === 'nudge' ? (
                                 <>
-                                  <button
-                                    onClick={() => handleWhatsAppNudgeRow(row)}
-                                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
-                                  >
-                                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                      <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.974.551 1.794.813 2.802.813 3.179 0 5.767-2.587 5.767-5.766.001-3.187-2.575-5.769-5.773-5.769zm3.376 8.212c-.14.394-.712.724-1.002.771-.284.045-.632.067-1.026-.06-.239-.077-.552-.187-.954-.361-1.699-.738-2.812-2.464-2.898-2.577-.084-.114-.697-.927-.697-1.768 0-.841.442-1.255.6-.1426.157-.17.342-.213.456-.213.114 0 .228.001.328.006.105.006.246-.04.385.293.143.342.487 1.189.53 1.275.043.085.071.185.014.298-.057.114-.085.185-.17.285-.086.099-.181.222-.259.299-.086.085-.176.177-.076.348.1.171.444.733.953 1.187.656.584 1.209.765 1.38.85.171.085.271.071.371-.043.1-.114.428-.499.542-.67.114-.171.228-.142.385-.085.157.057.998.47 1.17.556.171.085.285.128.328.2.043.071.043.414-.097.808z" />
-                                    </svg>
-                                    <span>WhatsApp Nudge</span>
-                                  </button>
+                                  {canSendDueAlerts && (
+                                    <button
+                                      data-action="communication:due_alerts"
+                                      onClick={() => handleWhatsAppNudgeRow(row)}
+                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.974.551 1.794.813 2.802.813 3.179 0 5.767-2.587 5.767-5.766.001-3.187-2.575-5.769-5.773-5.769zm3.376 8.212c-.14.394-.712.724-1.002.771-.284.045-.632.067-1.026-.06-.239-.077-.552-.187-.954-.361-1.699-.738-2.812-2.464-2.898-2.577-.084-.114-.697-.927-.697-1.768 0-.841.442-1.255.6-.1426.157-.17.342-.213.456-.213.114 0 .228.001.328.006.105.006.246-.04.385.293.143.342.487 1.189.53 1.275.043.085.071.185.014.298-.057.114-.085.185-.17.285-.086.099-.181.222-.259.299-.086.085-.176.177-.076.348.1.171.444.733.953 1.187.656.584 1.209.765 1.38.85.171.085.271.071.371-.043.1-.114.428-.499.542-.67.114-.171.228-.142.385-.085.157.057.998.47 1.17.556.171.085.285.128.328.2.043.071.043.414-.097.808z" />
+                                      </svg>
+                                      <span>WhatsApp Nudge</span>
+                                    </button>
+                                  )}
                                   <button
                                     onClick={() => setSelectedMonth(row.cycleNum)}
                                     className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] rounded-lg border border-slate-200/80 transition-colors cursor-pointer"
@@ -3338,7 +3363,10 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
             </div>
 
             <div className="flex items-center space-x-1.5">
+              {canSendDueAlerts && (
               <button
+                type="button"
+                data-action="communication:due_alerts"
                 onClick={handleBroadcastDueReminders}
                 className="p-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer" 
                 title="WhatsApp Summary"
@@ -3347,8 +3375,12 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                   <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.974.551 1.794.813 2.802.813 3.179 0 5.767-2.587 5.767-5.766.001-3.187-2.575-5.769-5.773-5.769zm3.376 8.212c-.14.394-.712.724-1.002.771-.284.045-.632.067-1.026-.06-.239-.077-.552-.187-.954-.361-1.699-.738-2.812-2.464-2.898-2.577-.084-.114-.697-.927-.697-1.768 0-.841.442-1.255.6-.1426.157-.17.342-.213.456-.213.114 0 .228.001.328.006.105.006.246-.04.385.293.143.342.487 1.189.53 1.275.043.085.071.185.014.298-.057.114-.085.185-.17.285-.086.099-.181.222-.259.299-.086.085-.176.177-.076.348.1.171.444.733.953 1.187.656.584 1.209.765 1.38.85.171.085.271.071.371-.043.1-.114.428-.499.542-.67.114-.171.228-.142.385-.085.157.057.998.47 1.17.556.171.085.285.128.328.2.043.071.043.414-.097.808z"></path>
                 </svg>
               </button>
+              )}
               
+              {canExportLedger && (
               <button
+                type="button"
+                data-action="reports:export_ledger"
                 onClick={() => setShowPreviewModal(true)}
                 className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer" 
                 title="Export PDF"
@@ -3357,6 +3389,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                   <path d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path>
                 </svg>
               </button>
+              )}
             </div>
           </div>
 
@@ -3381,7 +3414,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
           {/* Responsive 4-Hub Segmented Navigation Bar */}
           <div className="px-3 pb-2 pt-1.5 border-t border-slate-100">
             <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-2xl">
-              {canExportChecklist && (
+              {canViewMonthlyHub && (
                 <button
                   onClick={() => handleSelectSubtab('monthly')}
                   className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -3479,7 +3512,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                     </span>
                   </div>
 
-                  <div className="p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
+                  <div className={`p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs ${!canViewPnl ? 'col-span-2' : ''}`}>
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Discount Pool</span>
                     <p className="text-base font-black text-amber-700 font-mono mt-0.5">
                       ₹{(Number(selectedGroup.kai_iruppu_pool || 0)).toLocaleString('en-IN')}
@@ -3489,15 +3522,17 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                     </span>
                   </div>
 
-                  <div className="p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Organizer Profit</span>
-                    <p className="text-base font-black text-brand-700 font-mono mt-0.5">
-                      ₹{earningsStats.organizerProfit.toLocaleString('en-IN')}
-                    </p>
-                    <span className="text-[10px] text-brand-600 font-medium">
-                      Month 0 Launch
-                    </span>
-                  </div>
+                  {canViewPnl && (
+                    <div data-action="reports:view_pnl" className="p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Organizer Profit</span>
+                      <p className="text-base font-black text-brand-700 font-mono mt-0.5">
+                        ₹{earningsStats.organizerProfit.toLocaleString('en-IN')}
+                      </p>
+                      <span className="text-[10px] text-brand-600 font-medium">
+                        Month 0 Launch
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3566,8 +3601,9 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                     </div>
                   )}
 
-                  {row.actionType === 'nudge' && (
+                  {row.actionType === 'nudge' && canSendDueAlerts && (
                     <button
+                      data-action="communication:due_alerts"
                       onClick={() => handleWhatsAppNudgeRow(row)}
                       className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     >

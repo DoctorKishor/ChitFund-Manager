@@ -53,11 +53,12 @@ export default function MobileBottomNav({
   const isSubscriber = activeUserRole === 'subscriber';
 
   // Permission checks for Center "+" Quick Actions
-  const canCollect = canPerformAction('members:collect') || canPerformAction('treasury:collect_cash');
+  const canQuickActions = canPerformAction('dashboard:quick_actions');
+  const canCollect = canPerformAction('members:collect');
   const canAtm = canPerformAction('treasury:move_money');
   const canPersonalDraw = canPerformAction('treasury:personal_draw');
-  const canBroadcast = canPerformAction('communication:broadcast');
-  const hasAnyQuickAction = !isSubscriber && (canCollect || canAtm || canPersonalDraw || canBroadcast);
+  const canBroadcast = canPerformAction('communication:due_alerts') || canPerformAction('communication:broadcast');
+  const hasAnyQuickAction = !isSubscriber && canQuickActions && (canCollect || canAtm || canPersonalDraw || canBroadcast);
 
   // Bottom Sheet State for "More" Navigation
   const [isMoreSheetOpen, setIsMoreSheetOpen] = useState(false);

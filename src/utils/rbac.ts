@@ -244,7 +244,7 @@ export function canAccessTab(role: UserRole | undefined, tab: MainTabId, customR
   if (!role) return false;
   const normalizedRole = role.toLowerCase();
   if (normalizedRole === 'admin' || normalizedRole === 'administrator') return true;
-  if (customRole && (customRole.id === role || customRole.id === normalizedRole)) {
+  if (customRole && customRole.id?.toLowerCase() === normalizedRole) {
     if (customRole.allowed_tabs && Array.isArray(customRole.allowed_tabs)) {
       return customRole.allowed_tabs.includes(tab);
     }
@@ -271,7 +271,7 @@ export function hasPermission(role: UserRole | undefined, action: PermissionActi
   if (!role) return false;
   const normalizedRole = role.toLowerCase();
   if (normalizedRole === 'admin' || normalizedRole === 'administrator') return true;
-  if (customRole && (customRole.id === role || customRole.id === normalizedRole)) {
+  if (customRole && customRole.id?.toLowerCase() === normalizedRole) {
     if (customRole.allowed_actions && Array.isArray(customRole.allowed_actions)) {
       return customRole.allowed_actions.includes(action);
     }

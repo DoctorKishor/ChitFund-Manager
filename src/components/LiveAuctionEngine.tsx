@@ -159,6 +159,10 @@ export default function LiveAuctionEngine() {
   const canDisbursePayout = canPerformAction('auctions:disburse');
   const canIssueReceipt = canPerformAction('auctions:issue_receipt');
   const canViewHistoryKpis = canPerformAction('auctions:view_history_kpis');
+  const canEditHistorical = canPerformAction('auctions:edit_historical');
+  const canReschedule = canPerformAction('chits:reschedule_auction');
+  const canLaunchMonth0 = canPerformAction('chits:launch_month0');
+  const canPreAuctionNotice = canPerformAction('communication:pre_auction');
   const { organizationName, organizationTagline, organizationInitials } = useOrganization();
   const { chitRules } = useSystemSettings();
 
@@ -1030,7 +1034,7 @@ export default function LiveAuctionEngine() {
     }
     if (stage !== 'studio' && !group?.is_live_auction_active && !isAuctionDateToday && (group?.currentMonth || 0) > 0) {
       alert(`Live Auction is LOCKED for today. It is scheduled for ${formattedTargetAuctionDate} at ${formattedTargetAuctionTime}.\n\nPlease click "Reschedule to Conduct Today" if you wish to conduct it today.`);
-      setShowScheduleModal(true);
+      if (canReschedule) setShowScheduleModal(true);
       return;
     }
     const member = members.find(m => m.id === memberId);
@@ -1054,7 +1058,7 @@ export default function LiveAuctionEngine() {
 
     if (stage !== 'studio' && !group?.is_live_auction_active && !isAuctionDateToday && (group?.currentMonth || 0) > 0) {
       alert(`Live Auction is LOCKED for today. It is scheduled for ${formattedTargetAuctionDate} at ${formattedTargetAuctionTime}.\n\nPlease reschedule the auction to today before logging bids.`);
-      setShowScheduleModal(true);
+      if (canReschedule) setShowScheduleModal(true);
       return;
     }
 
@@ -1074,8 +1078,14 @@ export default function LiveAuctionEngine() {
     const statutoryCapPct = (chitRules?.defaultFloorDiscountPercent ?? 40) / 100;
     const maxDiscountCap = group ? Math.round(group.totalValue * statutoryCapPct) : 0;
     if (group && amount > maxDiscountCap) {
-      alert(`Bid discount cannot exceed ${chitRules?.defaultFloorDiscountPercent ?? 40}% of total chit value (Max allowed: ${formatCurrency(maxDiscountCap)}).`);
-      return;
+      if (!canOverrideFloor) {
+        alert(`Bid discount cannot exceed ${chitRules?.defaultFloorDiscountPercent ?? 40}% of total chit value (Max allowed: ${formatCurrency(maxDiscountCap)}).`);
+        return;
+      }
+      const confirmOverride = window.confirm(
+        `⚠️ STATUTORY FLOOR OVERRIDE:\nBid discount ${formatCurrency(amount)} exceeds the standard ${chitRules?.defaultFloorDiscountPercent ?? 40}% cap (${formatCurrency(maxDiscountCap)}).\n\nProceed using Override permission?`
+      );
+      if (!confirmOverride) return;
     }
 
     const now = new Date();
@@ -1228,6 +1238,10 @@ export default function LiveAuctionEngine() {
 
   // Month 0 Launch Advance Action
   const handleAdvanceMonth0 = () => {
+    if (!canLaunchMonth0) {
+      alert("Permission Restricted: You do not have permission to advance Month 0 Launch Phase.");
+      return;
+    }
     if (!group) return;
     setShowMonth0Modal(true);
   };
@@ -1801,6 +1815,10 @@ export default function LiveAuctionEngine() {
 
   // Prompt confirmation modal before starting public live stream telecast
   const promptStartLiveBroadcast = () => {
+    if (!canConductAuction) {
+      alert("Permission Restricted: You do not have permission to conduct live auction cycles.");
+      return;
+    }
     triggerHapticFeedback('light');
     setCountdownTarget('stream');
     setShowStartConfirmModal(true);
@@ -2234,25 +2252,28 @@ export default function LiveAuctionEngine() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
-              <button
-                type="button"
-                disabled={isGeneratingReportPdf}
-                onClick={() => handleDownloadAuctionPdf(historicalPrintableRef.current, group.name, selectedHistoricalLog.month)}
-                className="flex-1 sm:flex-initial px-2.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isGeneratingReportPdf ? (
-                  <>
-                    <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>PDF...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download size={13} />
-                    <span className="hidden sm:inline">Download PDF Report</span>
-                    <span className="sm:hidden">PDF Report</span>
-                  </>
-                )}
-              </button>
+              {canIssueReceipt && (
+                <button
+                  type="button"
+                  data-action="auctions:issue_receipt"
+                  disabled={isGeneratingReportPdf}
+                  onClick={() => handleDownloadAuctionPdf(historicalPrintableRef.current, group.name, selectedHistoricalLog.month)}
+                  className="flex-1 sm:flex-initial px-2.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isGeneratingReportPdf ? (
+                    <>
+                      <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>PDF...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={13} />
+                      <span className="hidden sm:inline">Download PDF Report</span>
+                      <span className="sm:hidden">PDF Report</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2460,19 +2481,22 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     <ArrowLeft size={14} />
                     <span>Back to Live Arena</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={isGeneratingReportPdf || historicalAuctionLogs.length === 0}
-                    onClick={() => {
-                      if (historicalAuctionLogs.length > 0) {
-                        setSelectedHistoricalLog(historicalAuctionLogs[0]);
-                      }
-                    }}
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    <Download size={14} />
-                    <span>Multi-Month Audit Summary</span>
-                  </button>
+                  {canIssueReceipt && (
+                    <button
+                      type="button"
+                      data-action="auctions:issue_receipt"
+                      disabled={isGeneratingReportPdf || historicalAuctionLogs.length === 0}
+                      onClick={() => {
+                        if (historicalAuctionLogs.length > 0) {
+                          setSelectedHistoricalLog(historicalAuctionLogs[0]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <Download size={14} />
+                      <span>Multi-Month Audit Summary</span>
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
@@ -2484,25 +2508,31 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     <History size={14} />
                     <span>Historical Ledger ({historicalAuctionLogs.length})</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowScheduleModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-300 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    <Clock size={14} />
-                    <span>Reschedule / Conduct Early</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const msg = `📢 *Upcoming Live Chit Auction Notice*\nGroup: ${group.name}\nMonth Cycle: Month ${group.currentMonth}\nChit Value: ${formatCurrency(group.totalValue)}\nScheduled Date: ${countdown.formattedTargetDate || formattedTargetAuctionDate} at ${countdown.formattedTargetTime || formattedTargetAuctionTime}\n\nPlease be present on the floor or connected in-app.`;
-                      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
-                  >
-                    <Send size={14} />
-                    <span>Broadcast Schedule Notice</span>
-                  </button>
+                  {canReschedule && (
+                    <button
+                      type="button"
+                      data-action="chits:reschedule_auction"
+                      onClick={() => setShowScheduleModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-300 transition-colors shadow-2xs cursor-pointer"
+                    >
+                      <Clock size={14} />
+                      <span>Reschedule / Conduct Early</span>
+                    </button>
+                  )}
+                  {canPreAuctionNotice && (
+                    <button
+                      type="button"
+                      data-action="communication:pre_auction"
+                      onClick={() => {
+                        const msg = `📢 *Upcoming Live Chit Auction Notice*\nGroup: ${group.name}\nMonth Cycle: Month ${group.currentMonth}\nChit Value: ${formatCurrency(group.totalValue)}\nScheduled Date: ${countdown.formattedTargetDate || formattedTargetAuctionDate} at ${countdown.formattedTargetTime || formattedTargetAuctionTime}\n\nPlease be present on the floor or connected in-app.`;
+                        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
+                    >
+                      <Send size={14} />
+                      <span>Broadcast Schedule Notice</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -3184,9 +3214,10 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      {isCountdownUnderTwoHours && (
+                      {isCountdownUnderTwoHours && canConductAuction && (
                         <button
                           type="button"
+                          data-action="auctions:conduct"
                           onClick={promptStartLiveAuction}
                           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all transform active:scale-95 cursor-pointer"
                         >
@@ -3213,15 +3244,18 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleAdvanceMonth0}
-                      disabled={isRecording}
-                      className="text-[11px] font-bold text-indigo-700 bg-white hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200 transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      <Rocket size={13} />
-                      <span>{isRecording ? 'Advancing to Month 1...' : 'Confirm Launch & Advance to Month 1'}</span>
-                    </button>
+                    {canLaunchMonth0 && (
+                      <button
+                        type="button"
+                        data-action="chits:launch_month0"
+                        onClick={handleAdvanceMonth0}
+                        disabled={isRecording}
+                        className="text-[11px] font-bold text-indigo-700 bg-white hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200 transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Rocket size={13} />
+                        <span>{isRecording ? 'Advancing to Month 1...' : 'Confirm Launch & Advance to Month 1'}</span>
+                      </button>
+                    )}
                   </section>
                 ) : (
                   <section className="p-3.5 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl flex items-center justify-between text-xs">
@@ -3532,8 +3566,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     </div>
 
                     {/* Initiate Early Live Auction Session (Admin Control) */}
-                    {!isCountdownZero && (
-                      <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
+                    {!isCountdownZero && canConductAuction && canOverrideFloor && (
+                      <div data-action="auctions:override_floor" className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-white/20 text-indigo-100">
                             Admin Control
@@ -4105,21 +4139,24 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                   })()}
 
                   {/* Global Export Floating CTA */}
-                  <div className="mb-5">
-                    <button
-                      type="button"
-                      disabled={historicalAuctionLogs.length === 0}
-                      onClick={() => {
-                        if (historicalAuctionLogs.length > 0) {
-                          setSelectedHistoricalLog(historicalAuctionLogs[0]);
-                        }
-                      }}
-                      className="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-98 transition-all text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Download Multi-Month Ledger Summary (PDF)</span>
-                    </button>
-                  </div>
+                  {canIssueReceipt && (
+                    <div className="mb-5">
+                      <button
+                        type="button"
+                        data-action="auctions:issue_receipt"
+                        disabled={historicalAuctionLogs.length === 0}
+                        onClick={() => {
+                          if (historicalAuctionLogs.length > 0) {
+                            setSelectedHistoricalLog(historicalAuctionLogs[0]);
+                          }
+                        }}
+                        className="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-98 transition-all text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download Multi-Month Ledger Summary (PDF)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -4178,9 +4215,10 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       </div>
 
                       <div className="mt-4 pt-3 border-t border-white/10 space-y-2">
-                        {isCountdownUnderTwoHours && (
+                        {isCountdownUnderTwoHours && canConductAuction && (
                           <button
                             type="button"
+                            data-action="auctions:conduct"
                             onClick={promptStartLiveAuction}
                             className="w-full py-3 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 active:scale-98 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
                           >
@@ -4188,27 +4226,35 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                             <span>Start Auction</span>
                           </button>
                         )}
-                        <div className="grid grid-cols-2 gap-2">
-                          <button 
-                            type="button"
-                            onClick={() => {
-                              const msg = `📢 *Upcoming Live Chit Auction Notice*\nGroup: ${group.name}\nMonth Cycle: Month ${group.currentMonth}\nChit Value: ${formatCurrency(group.totalValue)}\nScheduled Date: ${countdown.formattedTargetDate || formattedTargetAuctionDate} at ${countdown.formattedTargetTime || formattedTargetAuctionTime}\n\nPlease be present on the floor or connected in-app.`;
-                              window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-                            }}
-                            className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.101.005.245-.038.375.275.145.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.178.18-.077.354.101.174.45 1.742 1.937 2.067.188.041.332-.014.419-.115.116-.13.491-.572.622-.767.13-.195.26-.163.433-.101.174.062 1.1.519 1.288.613.188.094.318.14.364.219.043.079.043.46-.101.865z"></path></svg>
-                            <span>Send Notice</span>
-                          </button>
-                          <button 
-                            type="button"
-                            onClick={() => setShowScheduleModal(true)}
-                            className="py-2 px-3 bg-white/10 hover:bg-white/20 border border-white/15 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
-                          >
-                            <svg className="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path></svg>
-                            <span>Reschedule</span>
-                          </button>
-                        </div>
+                        {(canPreAuctionNotice || canReschedule) && (
+                          <div className={`grid ${canPreAuctionNotice && canReschedule ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                            {canPreAuctionNotice && (
+                              <button 
+                                type="button"
+                                data-action="communication:pre_auction"
+                                onClick={() => {
+                                  const msg = `📢 *Upcoming Live Chit Auction Notice*\nGroup: ${group.name}\nMonth Cycle: Month ${group.currentMonth}\nChit Value: ${formatCurrency(group.totalValue)}\nScheduled Date: ${countdown.formattedTargetDate || formattedTargetAuctionDate} at ${countdown.formattedTargetTime || formattedTargetAuctionTime}\n\nPlease be present on the floor or connected in-app.`;
+                                  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+                                }}
+                                className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.101.005.245-.038.375.275.145.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.178.18-.077.354.101.174.45 1.742 1.937 2.067.188.041.332-.014.419-.115.116-.13.491-.572.622-.767.13-.195.26-.163.433-.101.174.062 1.1.519 1.288.613.188.094.318.14.364.219.043.079.043.46-.101.865z"></path></svg>
+                                <span>Send Notice</span>
+                              </button>
+                            )}
+                            {canReschedule && (
+                              <button 
+                                type="button"
+                                data-action="chits:reschedule_auction"
+                                onClick={() => setShowScheduleModal(true)}
+                                className="py-2 px-3 bg-white/10 hover:bg-white/20 border border-white/15 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
+                              >
+                                <svg className="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path></svg>
+                                <span>Reschedule</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </section>
@@ -4353,30 +4399,34 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
 
                   {/* Conclude Month & Disburse CTA Floating Button */}
                   {group.currentMonth === 0 ? (
+                    canLaunchMonth0 ? (
+                      <div className="pt-2">
+                        <button 
+                          type="button"
+                          data-action="chits:launch_month0"
+                          onClick={handleAdvanceMonth0}
+                          disabled={isRecording}
+                          className="w-full py-3.5 px-4 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-bold text-xs rounded-2xl shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {isRecording ? (
+                            <>
+                              <span className="h-4 w-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+                              <span>Advancing to Month 1...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Rocket size={16} />
+                              <span>Confirm Launch &amp; Advance to Month 1</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : null
+                  ) : !isCountdownZero && canConductAuction && canOverrideFloor ? (
                     <div className="pt-2">
                       <button 
                         type="button"
-                        onClick={handleAdvanceMonth0}
-                        disabled={isRecording}
-                        className="w-full py-3.5 px-4 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-bold text-xs rounded-2xl shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
-                      >
-                        {isRecording ? (
-                          <>
-                            <span className="h-4 w-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
-                            <span>Advancing to Month 1...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Rocket size={16} />
-                            <span>Confirm Launch &amp; Advance to Month 1</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ) : !isCountdownZero ? (
-                    <div className="pt-2">
-                      <button 
-                        type="button"
+                        data-action="auctions:override_floor"
                         onClick={promptStartLiveAuction}
                         className="w-full py-3.5 px-4 bg-brand-500 hover:bg-brand-600 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer"
                       >
@@ -4478,19 +4528,23 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
             <div className="flex items-center gap-2 text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <span>{formattedTargetAuctionDate || 'No date set'} · {formattedTargetAuctionTime}</span>
-              <button 
-                type="button"
-                onClick={() => setShowScheduleModal(true)}
-                className="text-brand-600 font-bold hover:underline ml-1 cursor-pointer"
-              >
-                Reschedule
-              </button>
+              {canReschedule && (
+                <button 
+                  type="button"
+                  data-action="chits:reschedule_auction"
+                  onClick={() => setShowScheduleModal(true)}
+                  className="text-brand-600 font-bold hover:underline ml-1 cursor-pointer"
+                >
+                  Reschedule
+                </button>
+              )}
             </div>
 
             {/* End Live Stream / Begin Live */}
-            {group.currentMonth > 0 && !group.is_live_auction_active ? (
+            {canConductAuction && (group.currentMonth > 0 && !group.is_live_auction_active ? (
               <button
                 type="button"
+                data-action="auctions:conduct"
                 onClick={promptStartLiveBroadcast}
                 disabled={isStartingLiveSession}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-brand-700 border border-indigo-200 text-xs font-semibold rounded-xl shadow-2xs transition-all cursor-pointer disabled:opacity-50"
@@ -4501,6 +4555,7 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
             ) : (
               <button
                 type="button"
+                data-action="auctions:conduct"
                 onClick={handleEndLiveAuctionSession}
                 disabled={isStartingLiveSession}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl shadow-2xs transition-all cursor-pointer disabled:opacity-50"
@@ -4511,18 +4566,21 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                 </span>
                 <span>End Live Stream</span>
               </button>
-            )}
+            ))}
 
             {/* Conclude & Award Pot Button */}
-            <button
-              type="button"
-              onClick={handlePromptCloseAuction}
-              disabled={group.currentMonth === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Conclude &amp; Award Pot</span>
-            </button>
+            {canConcludeAuction && (
+              <button
+                type="button"
+                data-action="auctions:conclude"
+                onClick={handlePromptCloseAuction}
+                disabled={group.currentMonth === 0}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Conclude &amp; Award Pot</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -4554,26 +4612,32 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     <strong className="text-slate-900 font-bold">{liveViewerCount} In-App</strong>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowRollCallModal(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 text-emerald-800 text-xs font-medium transition-colors shadow-2xs cursor-pointer"
-                  >
-                    <Users className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Roll Call:</span>
-                    <strong className="text-emerald-700 font-bold">{attendingMemberIds.length}/{eligibleCount} Attending</strong>
-                  </button>
+                  {canConductAuction && (
+                    <button
+                      type="button"
+                      data-action="auctions:conduct"
+                      onClick={() => setShowRollCallModal(true)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 text-emerald-800 text-xs font-medium transition-colors shadow-2xs cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Roll Call:</span>
+                      <strong className="text-emerald-700 font-bold">{attendingMemberIds.length}/{eligibleCount} Attending</strong>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={handleUndo}
-                    disabled={bids.length === 0}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50/60 hover:bg-amber-100 disabled:opacity-40 border border-amber-200 text-amber-800 text-xs font-medium transition-colors shadow-2xs group cursor-pointer"
-                    title="Rollback accidental shout"
-                  >
-                    <Undo2 className="w-3.5 h-3.5 text-amber-700 group-hover:-rotate-45 transition-transform" />
-                    <span className="font-semibold">Undo Last Bid</span>
-                  </button>
+                  {canBid && (
+                    <button
+                      type="button"
+                      data-action="auctions:bid"
+                      onClick={handleUndo}
+                      disabled={bids.length === 0}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50/60 hover:bg-amber-100 disabled:opacity-40 border border-amber-200 text-amber-800 text-xs font-medium transition-colors shadow-2xs group cursor-pointer"
+                      title="Rollback accidental shout"
+                    >
+                      <Undo2 className="w-3.5 h-3.5 text-amber-700 group-hover:-rotate-45 transition-transform" />
+                      <span className="font-semibold">Undo Last Bid</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -4737,8 +4801,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       return (
                         <div 
                           key={m.id} 
-                          onClick={() => handleOpenBidModal(m.id)}
-                          className="p-3.5 rounded-xl border-2 border-amber-400 bg-amber-50/50 hover:bg-amber-100/60 shadow-xs relative transition-all active:scale-[0.99] cursor-pointer"
+                          onClick={() => canBid && handleOpenBidModal(m.id)}
+                          className={`p-3.5 rounded-xl border-2 border-amber-400 bg-amber-50/50 shadow-xs relative transition-all ${canBid ? 'hover:bg-amber-100/60 active:scale-[0.99] cursor-pointer' : ''}`}
                         >
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2.5">
@@ -4757,16 +4821,19 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                           </div>
                           <div className="mt-3 pt-2.5 border-t border-amber-200/70 flex items-center justify-between text-[11px]">
                             <span className="text-slate-500 font-medium">Last shout: {lastBidTime || 'Active'}</span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenBidModal(m.id);
-                              }}
-                              className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold rounded-lg text-[10px] transition-colors border border-amber-300 cursor-pointer"
-                            >
-                              Raise Lead Bid
-                            </button>
+                            {canBid && (
+                              <button
+                                type="button"
+                                data-action="auctions:bid"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenBidModal(m.id);
+                                }}
+                                className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold rounded-lg text-[10px] transition-colors border border-amber-300 cursor-pointer"
+                              >
+                                Raise Lead Bid
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -4776,8 +4843,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       return (
                         <div 
                           key={m.id} 
-                          onClick={() => handleOpenBidModal(m.id)}
-                          className="p-3.5 rounded-xl border-2 border-brand-500 bg-brand-50/40 hover:bg-brand-50/70 shadow-xs relative transition-all ring-2 ring-brand-500/20 active:scale-[0.99] cursor-pointer"
+                          onClick={() => canBid && handleOpenBidModal(m.id)}
+                          className={`p-3.5 rounded-xl border-2 border-brand-500 bg-brand-50/40 shadow-xs relative transition-all ring-2 ring-brand-500/20 ${canBid ? 'hover:bg-brand-50/70 active:scale-[0.99] cursor-pointer' : ''}`}
                         >
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2.5">
@@ -4799,17 +4866,20 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                               <span className="w-1.5 h-1.5 rounded-full bg-brand-600 animate-pulse"></span>
                               Floor Contender
                             </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenBidModal(m.id);
-                              }}
-                              className="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-lg text-[10px] transition-colors shadow-xs flex items-center gap-1 cursor-pointer"
-                            >
-                              <Zap size={11} />
-                              <span>Bid for #{m.ticketNumber}</span>
-                            </button>
+                            {canBid && (
+                              <button
+                                type="button"
+                                data-action="auctions:bid"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenBidModal(m.id);
+                                }}
+                                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-lg text-[10px] transition-colors shadow-xs flex items-center gap-1 cursor-pointer"
+                              >
+                                <Zap size={11} />
+                                <span>Bid for #{m.ticketNumber}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -4818,8 +4888,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     return (
                       <div 
                         key={m.id} 
-                        onClick={() => handleOpenBidModal(m.id)}
-                        className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-brand-300 transition-all cursor-pointer group shadow-2xs active:scale-[0.99]"
+                        onClick={() => canBid && handleOpenBidModal(m.id)}
+                        className={`p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 transition-all group shadow-2xs ${canBid ? 'hover:bg-white hover:border-brand-300 cursor-pointer active:scale-[0.99]' : ''}`}
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex items-center gap-2.5">
@@ -4842,17 +4912,20 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                         </div>
                         <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
                           <span className="text-slate-400 text-[10px]">Eligible Contender</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenBidModal(m.id);
-                            }}
-                            className="px-2.5 py-1 bg-white hover:bg-brand-50 text-brand-600 border border-slate-200 hover:border-brand-200 font-bold rounded-lg text-[10px] transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
-                          >
-                            <Plus size={11} />
-                            <span>Bid for #{m.ticketNumber}</span>
-                          </button>
+                          {canBid && (
+                            <button
+                              type="button"
+                              data-action="auctions:bid"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenBidModal(m.id);
+                              }}
+                              className="px-2.5 py-1 bg-white hover:bg-brand-50 text-brand-600 border border-slate-200 hover:border-brand-200 font-bold rounded-lg text-[10px] transition-colors flex items-center gap-1 shadow-2xs cursor-pointer"
+                            >
+                              <Plus size={11} />
+                              <span>Bid for #{m.ticketNumber}</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -4939,27 +5012,30 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
               </div>
 
               {/* Confirm Auction Winner & Disburse Pot Workflow Box */}
-              <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-white/20 text-indigo-100">
-                    Workflow Action
-                  </span>
-                  <span className="text-xs text-emerald-400 font-semibold">Final Call</span>
+              {canConcludeAuction && (
+                <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-white/20 text-indigo-100">
+                      Workflow Action
+                    </span>
+                    <span className="text-xs text-emerald-400 font-semibold">Final Call</span>
+                  </div>
+                  <h4 className="font-display font-bold text-sm mt-3">Confirm Auction Winner &amp; Disburse Pot</h4>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Locks the auction at {formatCurrency(highestBid)} discount for {winnerName}, registers net disbursal of {formatCurrency(netPayout)}, rolls over {formatCurrency(group.kai_iruppu_pool + highestBid)} to Kai Iruppu pool, and advances cycle to Month {group.currentMonth + 1}.
+                  </p>
+                  <button
+                    type="button"
+                    data-action="auctions:conclude"
+                    onClick={handlePromptCloseAuction}
+                    disabled={group.currentMonth === 0}
+                    className="mt-4 w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4 stroke-[2.5]" />
+                    <span>Close Month {group.currentMonth} &amp; Award Pot</span>
+                  </button>
                 </div>
-                <h4 className="font-display font-bold text-sm mt-3">Confirm Auction Winner &amp; Disburse Pot</h4>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                  Locks the auction at {formatCurrency(highestBid)} discount for {winnerName}, registers net disbursal of {formatCurrency(netPayout)}, rolls over {formatCurrency(group.kai_iruppu_pool + highestBid)} to Kai Iruppu pool, and advances cycle to Month {group.currentMonth + 1}.
-                </p>
-                <button
-                  type="button"
-                  onClick={handlePromptCloseAuction}
-                  disabled={group.currentMonth === 0}
-                  className="mt-4 w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                  <span>Close Month {group.currentMonth} &amp; Award Pot</span>
-                </button>
-              </div>
+              )}
 
             </aside>
           </div>
@@ -5010,15 +5086,18 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
           {/* Action & Attendance Sub-bar (Decluttered) */}
           <div className="px-4 py-1.5 flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 text-xs">
             <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => setShowRollCallModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-bold text-[11px] text-emerald-700 hover:bg-slate-50 shadow-2xs cursor-pointer active:scale-95 transition-all"
-                title="Select Participating Members (Quorum)"
-              >
-                <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>{attendingMemberIds.length}/{eligibleCount} Quorum</span>
-              </button>
+              {canConductAuction && (
+                <button
+                  type="button"
+                  data-action="auctions:conduct"
+                  onClick={() => setShowRollCallModal(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-bold text-[11px] text-emerald-700 hover:bg-slate-50 shadow-2xs cursor-pointer active:scale-95 transition-all"
+                  title="Select Participating Members (Quorum)"
+                >
+                  <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>{attendingMemberIds.length}/{eligibleCount} Quorum</span>
+                </button>
+              )}
               {liveViewerCount > 0 && (
                 <button
                   type="button"
@@ -5031,9 +5110,10 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
               )}
             </div>
             <div className="flex items-center space-x-1.5">
-              {bids.length > 0 && (
+              {bids.length > 0 && canBid && (
                 <button 
                   type="button"
+                  data-action="auctions:bid"
                   onClick={handleUndo}
                   className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-md text-[10px] font-bold text-amber-800 hover:bg-amber-100 active:scale-95 transition-all cursor-pointer"
                   title="Undo Last Bid"
@@ -5042,9 +5122,10 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                   <span>Undo</span>
                 </button>
               )}
-              {group.currentMonth > 0 && !group.is_live_auction_active ? (
+              {canConductAuction && (group.currentMonth > 0 && !group.is_live_auction_active ? (
                 <button
                   type="button"
+                  data-action="auctions:conduct"
                   onClick={promptStartLiveBroadcast}
                   disabled={isStartingLiveSession}
                   className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
@@ -5054,13 +5135,14 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
               ) : (
                 <button
                   type="button"
+                  data-action="auctions:conduct"
                   onClick={handleEndLiveAuctionSession}
                   disabled={isStartingLiveSession}
                   className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700 hover:bg-rose-100 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                 >
                   End Stream
                 </button>
-              )}
+              ))}
             </div>
           </div>
         </header>
@@ -5168,8 +5250,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                   return (
                     <div 
                       key={m.id}
-                      onClick={() => handleOpenBidModal(m.id)}
-                      className="p-2.5 bg-amber-50/70 hover:bg-amber-100/70 border-2 border-amber-300 hover:border-amber-400 shadow-xs relative overflow-hidden flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-all"
+                      onClick={() => canBid && handleOpenBidModal(m.id)}
+                      className={`p-2.5 bg-amber-50/70 border-2 border-amber-300 shadow-xs relative overflow-hidden flex flex-col justify-between transition-all ${canBid ? 'hover:bg-amber-100/70 hover:border-amber-400 cursor-pointer active:scale-[0.98]' : ''}`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center font-mono">
@@ -5184,16 +5266,19 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                         <span className="text-[10px] text-amber-900 font-semibold">Lead Bid</span>
                         <span className="text-xs font-black text-amber-900 font-mono">{formatCurrency(highestBid)}</span>
                       </div>
-                      <button 
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenBidModal(m.id);
-                        }}
-                        className="mt-2 w-full py-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 active:scale-95 transition-all shadow-2xs cursor-pointer"
-                      >
-                        <span>Raise Bid</span>
-                      </button>
+                      {canBid && (
+                        <button 
+                          type="button"
+                          data-action="auctions:bid"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenBidModal(m.id);
+                          }}
+                          className="mt-2 w-full py-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 active:scale-95 transition-all shadow-2xs cursor-pointer"
+                        >
+                          <span>Raise Bid</span>
+                        </button>
+                      )}
                     </div>
                   );
                 }
@@ -5202,8 +5287,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                   return (
                     <div 
                       key={m.id}
-                      onClick={() => handleOpenBidModal(m.id)}
-                      className="p-2.5 bg-white hover:bg-slate-50 rounded-xl border border-slate-200 hover:border-brand-300 shadow-2xs relative overflow-hidden flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-all"
+                      onClick={() => canBid && handleOpenBidModal(m.id)}
+                      className={`p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs relative overflow-hidden flex flex-col justify-between transition-all ${canBid ? 'hover:bg-slate-50 hover:border-brand-300 cursor-pointer active:scale-[0.98]' : ''}`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center font-mono">
@@ -5218,16 +5303,19 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                         <span className="text-[10px] text-slate-500">Last Bid</span>
                         <span className="text-xs font-bold text-slate-700 font-mono">{formatCurrency(memberLastBid)}</span>
                       </div>
-                      <button 
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenBidModal(m.id);
-                        }}
-                        className="mt-2 w-full py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer"
-                      >
-                        <span>Tap to Bid</span>
-                      </button>
+                      {canBid && (
+                        <button 
+                          type="button"
+                          data-action="auctions:bid"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenBidModal(m.id);
+                          }}
+                          className="mt-2 w-full py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                        >
+                          <span>Tap to Bid</span>
+                        </button>
+                      )}
                     </div>
                   );
                 }
@@ -5235,8 +5323,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                 return (
                   <div 
                     key={m.id}
-                    onClick={() => handleOpenBidModal(m.id)}
-                    className="p-2.5 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 hover:border-brand-300 flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-all"
+                    onClick={() => canBid && handleOpenBidModal(m.id)}
+                    className={`p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col justify-between transition-all ${canBid ? 'hover:bg-slate-100 hover:border-brand-300 cursor-pointer active:scale-[0.98]' : ''}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center font-mono">
@@ -5251,16 +5339,19 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       <span className="text-[10px] text-slate-500">Floor Bidder</span>
                       <span className="text-[11px] font-bold text-slate-600 font-mono">Active</span>
                     </div>
-                    <button 
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenBidModal(m.id);
-                      }}
-                      className="mt-2 w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer"
-                    >
-                      <span>Tap to Bid</span>
-                    </button>
+                    {canBid && (
+                      <button 
+                        type="button"
+                        data-action="auctions:bid"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenBidModal(m.id);
+                        }}
+                        className="mt-2 w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                      >
+                        <span>Tap to Bid</span>
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -5386,21 +5477,24 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
           </section>
 
           {/* Conclude Month & Disburse CTA Floating Button */}
-          <div className="pt-2">
-            <button 
-              type="button"
-              onClick={handlePromptCloseAuction}
-              disabled={group.currentMonth === 0 || bids.length === 0}
-              className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-600/25 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
-              <span>
-                {bids.length > 0 
-                  ? `Lock Winner (${winnerName.split(' ')[0]}) & Award ${formatCurrency(netPayout)}` 
-                  : 'Awaiting Winning Bid'}
-              </span>
-            </button>
-          </div>
+          {canConcludeAuction && (
+            <div className="pt-2">
+              <button 
+                type="button"
+                data-action="auctions:conclude"
+                onClick={handlePromptCloseAuction}
+                disabled={group.currentMonth === 0 || bids.length === 0}
+                className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-600/25 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
+                <span>
+                  {bids.length > 0 
+                    ? `Lock Winner (${winnerName.split(' ')[0]}) & Award ${formatCurrency(netPayout)}` 
+                    : 'Awaiting Winning Bid'}
+                </span>
+              </button>
+            </div>
+          )}
         </main>
       </div>
 
@@ -6119,25 +6213,28 @@ Congratulations to the winner! 🎉`
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                <button
-                  type="button"
-                  disabled={isGeneratingReportPdf}
-                  onClick={() => handleDownloadAuctionPdf(printableReportRef.current, concludedReportData.groupName, concludedReportData.month)}
-                  className="flex-1 sm:flex-initial px-2.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-[11px] sm:text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {isGeneratingReportPdf ? (
-                    <>
-                      <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>PDF...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download size={13} />
-                      <span className="hidden sm:inline">Download PDF Report</span>
-                      <span className="sm:hidden">PDF Report</span>
-                    </>
-                  )}
-                </button>
+                {canIssueReceipt && (
+                  <button
+                    type="button"
+                    data-action="auctions:issue_receipt"
+                    disabled={isGeneratingReportPdf}
+                    onClick={() => handleDownloadAuctionPdf(printableReportRef.current, concludedReportData.groupName, concludedReportData.month)}
+                    className="flex-1 sm:flex-initial px-2.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-[11px] sm:text-xs font-semibold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isGeneratingReportPdf ? (
+                      <>
+                        <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>PDF...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download size={13} />
+                        <span className="hidden sm:inline">Download PDF Report</span>
+                        <span className="sm:hidden">PDF Report</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"

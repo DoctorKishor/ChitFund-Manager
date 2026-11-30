@@ -17,6 +17,10 @@ import UniversalRecordPaymentModal from './UniversalRecordPaymentModal';
 import QuickPersonalDrawModal from './QuickPersonalDrawModal';
 import QuickAtmWithdrawalModal from './QuickAtmWithdrawalModal';
 import WithdrawOrganizerProfitModal from './WithdrawOrganizerProfitModal';
+import {
+  fetchOrganizerProfitSummary,
+  OrganizerProfitSummary,
+} from '@/utils/organizerProfit';
 import PaymentChecklistPrintModal from './PaymentChecklistPrintModal';
 import { PaymentReceiptModal } from './PaymentReceiptModal';
 import LiveAuditLogWidget from './LiveAuditLogWidget';
@@ -169,9 +173,10 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
   const { profile, canPerformAction } = useAuth();
   const canCreateChit = canPerformAction('chits:create');
   const canEditChit = canPerformAction('chits:edit');
-  const canLaunchMonth0 = canPerformAction('chits:launch_month0') || canPerformAction('dashboard:launch_month0');
-  const canConcludeMonth = canPerformAction('auctions:conclude') || canPerformAction('dashboard:advance_month');
-  const canRevertMonth = canPerformAction('chits:edit') || canPerformAction('dashboard:revert_month');
+  const canDashboardLaunchMonth0 = canPerformAction('dashboard:launch_month0');
+  const canChitsLaunchMonth0 = canPerformAction('chits:launch_month0');
+  const canDashboardAdvanceMonth = canPerformAction('dashboard:advance_month');
+  const canRevertMonth = canPerformAction('dashboard:revert_month');
   const canViewReserves = canPerformAction('dashboard:view_reserves');
   const canViewKpis = canPerformAction('dashboard:view_kpis');
   const canViewPaymentLedger = canPerformAction('dashboard:view_payment_ledger');
@@ -180,12 +185,19 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
   const canDeleteChit = canPerformAction('chits:delete');
   const canRescheduleAuction = canPerformAction('chits:reschedule_auction');
   const canConfigureLaabaSeetu = canPerformAction('chits:configure_laaba_seetu');
-  const canCollect = canPerformAction('members:collect') || canPerformAction('treasury:collect_cash');
+  const canSwapTicket = canPerformAction('chits:swap_ticket');
+  const canCollect = canPerformAction('members:collect');
   const canPersonalDraw = canPerformAction('treasury:personal_draw');
   const canWithdrawProfit = canPerformAction('treasury:withdraw_organizer_profit');
-  const canBroadcastReminders = canPerformAction('communication:due_alerts') || canPerformAction('communication:broadcast');
+  const canBroadcastReminders = canPerformAction('communication:due_alerts');
   const canAtmRelocate = canPerformAction('treasury:confirm_atm') || canPerformAction('treasury:move_money');
   const canExportChecklist = canPerformAction('reports:export_checklist');
+  const [organizerProfitMap, setOrganizerProfitMap] = useState<OrganizerProfitSummary>({
+    byGroupId: {},
+    totalEarned: 0,
+    totalWithdrawn: 0,
+    totalRemaining: 0,
+  });
   const { balances, updateBalance } = useWallet();
   const { organizationName, organizationInitials, organizationTagline } = useOrganization();
 
@@ -439,8 +451,7 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
           }
         }
 
-        setLocalGroups(
-          data.map((g: any) => ({
+        const mappedGroups = data.map((g: any) => ({
             id: g.id,
             name: g.name,
             totalValue: Number(g.total_value),
@@ -468,8 +479,9 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
             next_auction_time: g.next_auction_time || g.auction_time || '19:00',
             deletedAt: g.deleted_at || null,
             deleted_at: g.deleted_at || null,
-          }))
-        );
+          }));
+        setLocalGroups(mappedGroups);
+        fetchOrganizerProfitSummary(mappedGroups).then(setOrganizerProfitMap);
       }
     } catch (err) {
       console.error('Error fetching groups from Supabase:', err);
@@ -4241,42 +4253,50 @@ Thank you for your prompt payment! 🙏`;
                       </div>
 
                       {/* Collected Big Numbers */}
-                      <div className="flex items-baseline gap-3 mb-2 flex-wrap">
-                        <span className="text-3xl font-black font-display text-slate-900 tracking-tight font-mono">
-                          {formatCurrency(actualCollectionsTotal)}
-                        </span>
-                        <span className="text-sm font-semibold text-slate-600 uppercase tracking-wide">
-                          Collected so far
-                        </span>
-                        <span className="ml-auto text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-2.5 py-0.5 rounded-full">
-                          Pending: {formatCurrency(pendingCollectionsTotal)}
-                        </span>
-                      </div>
+                      {canViewKpis ? (
+                        <div data-action="dashboard:view_kpis">
+                          <div className="flex items-baseline gap-3 mb-2 flex-wrap">
+                            <span className="text-3xl font-black font-display text-slate-900 tracking-tight font-mono">
+                              {formatCurrency(actualCollectionsTotal)}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-600 uppercase tracking-wide">
+                              Collected so far
+                            </span>
+                            <span className="ml-auto text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-2.5 py-0.5 rounded-full">
+                              Pending: {formatCurrency(pendingCollectionsTotal)}
+                            </span>
+                          </div>
 
-                      {/* Progress Bar */}
-                      <div className="space-y-1.5 my-4">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-brand-700 flex items-center gap-1">
-                            <span className="w-2 h-2 rounded-full bg-brand-600 inline-block" />
-                            {completionPct.toFixed(1)}% Collected
-                          </span>
-                          <span className="text-slate-600 font-medium">
-                            {pendingList.length} Members Remaining ({partialCount} Partial, {unpaidCount} Unpaid)
-                          </span>
+                          {/* Progress Bar */}
+                          <div className="space-y-1.5 my-4">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-brand-700 flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-brand-600 inline-block" />
+                                {completionPct.toFixed(1)}% Collected
+                              </span>
+                              <span className="text-slate-600 font-medium">
+                                {pendingList.length} Members Remaining ({partialCount} Partial, {unpaidCount} Unpaid)
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                              <div
+                                className="h-full bg-gradient-to-r from-brand-600 to-indigo-500 rounded-full transition-all duration-500"
+                                style={{ width: `${completionPct}%` }}
+                              />
+                              {partialCount > 0 && (
+                                <div
+                                  className="h-full bg-amber-400 rounded-full transition-all duration-500"
+                                  style={{ width: `${Math.min(100 - completionPct, (partialCount / Math.max(1, dashboardGroupMembers.length)) * 100)}%` }}
+                                />
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
-                          <div
-                            className="h-full bg-gradient-to-r from-brand-600 to-indigo-500 rounded-full transition-all duration-500"
-                            style={{ width: `${completionPct}%` }}
-                          />
-                          {partialCount > 0 && (
-                            <div
-                              className="h-full bg-amber-400 rounded-full transition-all duration-500"
-                              style={{ width: `${Math.min(100 - completionPct, (partialCount / Math.max(1, dashboardGroupMembers.length)) * 100)}%` }}
-                            />
-                          )}
+                      ) : (
+                        <div className="my-4 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500 font-medium">
+                          Financial KPI totals hidden by role permissions.
                         </div>
-                      </div>
+                      )}
                     </div>
 
                     {/* Bottom Action Buttons Row */}
@@ -4299,7 +4319,7 @@ Thank you for your prompt payment! 🙏`;
                         )}
                       </div>
 
-                      {((selectedDashboardMonth === 0 && canLaunchMonth0) || (selectedDashboardMonth > 0 && canConcludeMonth)) && (
+                      {((selectedDashboardMonth === 0 && canDashboardLaunchMonth0) || (selectedDashboardMonth > 0 && canDashboardAdvanceMonth)) && (
                         <button
                           type="button"
                           data-action={selectedDashboardMonth === 0 ? "dashboard:launch_month0" : "dashboard:advance_month"}
@@ -5025,8 +5045,10 @@ Thank you for your prompt payment! 🙏`;
                       </button>
                     );
                   })}
+                  {canCreateChit && (
                   <button
                     type="button"
+                    data-action="chits:create"
                     onClick={() => {
                       if (setShowWizard) setShowWizard(true);
                       else if (setActiveTab) setActiveTab('chits');
@@ -5036,6 +5058,7 @@ Thank you for your prompt payment! 🙏`;
                   >
                     <Plus size={14} className="stroke-[2.5]" />
                   </button>
+                  )}
                 </div>
               </div>
 
@@ -5060,7 +5083,8 @@ Thank you for your prompt payment! 🙏`;
                           <span className="text-indigo-400 select-none">•</span>
                           <span className="text-white font-semibold whitespace-nowrap">Cycle #{selectedDashboardMonth}</span>
                         </div>
-                        <div className="mt-3">
+                        {canViewKpis ? (
+                        <div data-action="dashboard:view_kpis" className="mt-3">
                           <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Total Collected</p>
                           <p className="text-3xl font-extrabold tracking-tight text-white mt-0.5 font-mono">{formatCurrency(actualCollectionsTotal)}</p>
                           <p className="text-xs text-indigo-200/90 mt-1 flex items-center gap-1 font-mono">
@@ -5069,20 +5093,28 @@ Thank you for your prompt payment! 🙏`;
                             <span className="text-[10px] px-1.5 py-0.5 bg-white/10 rounded-md text-emerald-300 ml-1 font-semibold">{completionPct}%</span>
                           </p>
                         </div>
+                        ) : (
+                        <div className="mt-3 text-xs text-indigo-200/80 font-medium">
+                          Financial KPI totals hidden by role
+                        </div>
+                        )}
                       </div>
 
                       {/* Kai Iruppu Reserve Pill */}
-                      <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-right shadow-sm shrink-0 min-w-[110px]">
+                      {canViewReserves && (
+                      <div data-action="dashboard:view_reserves" className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-right shadow-sm shrink-0 min-w-[110px]">
                         <div className="flex items-center justify-end space-x-1 mb-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                           <span className="text-[9px] uppercase font-bold text-amber-300 tracking-wider">Kai Iruppu</span>
                         </div>
                         <span className="text-base font-extrabold text-white tracking-tight block font-mono">{formatCurrency(activeKaiIruppuPool)}</span>
                       </div>
+                      )}
                     </div>
 
                     {/* Progress Bar & Remainder Stats */}
-                    <div className="relative z-10 mt-5 pt-3 border-t border-white/10">
+                    {canViewKpis && (
+                    <div data-action="dashboard:view_kpis" className="relative z-10 mt-5 pt-3 border-t border-white/10">
                       <div className="flex justify-between items-center text-xs font-medium text-slate-300 mb-2">
                         <div className="flex items-center space-x-1.5">
                           <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -5097,9 +5129,10 @@ Thank you for your prompt payment! 🙏`;
                         />
                       </div>
                     </div>
+                    )}
 
                     {/* Primary Cycle Advance CTA Inside Hero */}
-                    {((selectedDashboardMonth === 0 && canLaunchMonth0) || (selectedDashboardMonth > 0 && canConcludeMonth)) && (
+                    {((selectedDashboardMonth === 0 && canDashboardLaunchMonth0) || (selectedDashboardMonth > 0 && canDashboardAdvanceMonth)) && (
                       <div className="relative z-10 mt-5">
                         <button
                           type="button"
@@ -5935,13 +5968,16 @@ Thank you for your prompt payment! 🙏`;
                         {getGroupAuctionDate(selectedWorkspaceGroup.id).display}
                       </span>
                     </div>
+                    {canRescheduleAuction && (
                     <button
                       type="button"
+                      data-action="chits:reschedule_auction"
                       onClick={() => setScheduleModalGroup(selectedWorkspaceGroup)}
                       className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 hover:underline mt-2 block text-left cursor-pointer"
                     >
                       Configure Schedule →
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -5961,9 +5997,10 @@ Thank you for your prompt payment! 🙏`;
                     </div>
                     <button
                       type="button"
-                      disabled={!canLaunchMonth0}
-                      onClick={() => canLaunchMonth0 && setMonth0LaunchModalGroup(selectedWorkspaceGroup)}
-                      className={`text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm shrink-0 w-full sm:w-auto ${canLaunchMonth0 ? 'bg-amber-600 hover:bg-amber-700 active:scale-95 cursor-pointer' : 'bg-amber-600/60 opacity-75 cursor-not-allowed'
+                      data-action="chits:launch_month0"
+                      disabled={!canChitsLaunchMonth0}
+                      onClick={() => canChitsLaunchMonth0 && setMonth0LaunchModalGroup(selectedWorkspaceGroup)}
+                      className={`text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm shrink-0 w-full sm:w-auto ${canChitsLaunchMonth0 ? 'bg-amber-600 hover:bg-amber-700 active:scale-95 cursor-pointer' : 'bg-amber-600/60 opacity-75 cursor-not-allowed'
                         }`}
                     >
                       <Rocket size={14} />
@@ -5984,7 +6021,7 @@ Thank you for your prompt payment! 🙏`;
                   nextAuctionTime={selectedWorkspaceGroup.nextAuctionTime}
                   startDate={selectedWorkspaceGroup.startDate}
                   hasAuctionConcluded={dashboardAuctionLogs.some(l => Number(l.month) === Number(selectedWorkspaceGroup.currentMonth))}
-                  allowConfigure={true}
+                  allowConfigure={canRescheduleAuction}
                   onScheduleUpdated={fetchGroups}
                   compact={false}
                 />
@@ -6002,8 +6039,10 @@ Thank you for your prompt payment! 🙏`;
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
+                      {canExportChecklist && (
                       <button
                         type="button"
+                        data-action="reports:export_checklist"
                         onClick={() => {
                           triggerHapticFeedback('light');
                           setPrintChecklistGroup(selectedWorkspaceGroup);
@@ -6014,20 +6053,22 @@ Thank you for your prompt payment! 🙏`;
                         <Printer size={13} className="text-slate-500" />
                         <span>Print Checklist</span>
                       </button>
+                      )}
 
-                      {canWithdrawProfit && (
+                      {canWithdrawProfit && (organizerProfitMap.byGroupId[selectedWorkspaceGroup.id]?.remainingProfit ?? 0) > 0 && (
                         <button
                           type="button"
+                          data-action="treasury:withdraw_organizer_profit"
                           onClick={() => {
                             triggerHapticFeedback('light');
                             setWithdrawProfitGroupId(selectedWorkspaceGroup.id);
                             setShowWithdrawProfitModal(true);
                           }}
                           className="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                          title="Withdraw Month 0 launch profits from rotational cash box"
+                          title="Withdraw remaining Month 0 launch profits from rotational cash box"
                         >
                           <Crown size={13} className="text-amber-600" />
-                          <span>Take Profit</span>
+                          <span>Take Profit ({formatCurrency(organizerProfitMap.byGroupId[selectedWorkspaceGroup.id]?.remainingProfit || 0)})</span>
                         </button>
                       )}
 
@@ -6704,21 +6745,26 @@ Thank you for your prompt payment! 🙏`;
                                       Launch Month — Organizer Profit Phase
                                     </span>
                                   </div>
-                                  {canWithdrawProfit && (
+                                  {canWithdrawProfit && (organizerProfitMap.byGroupId[g.id]?.remainingProfit ?? 0) > 0 ? (
                                     <button
                                       type="button"
+                                      data-action="treasury:withdraw_organizer_profit"
                                       onClick={() => {
                                         triggerHapticFeedback('light');
                                         setWithdrawProfitGroupId(g.id);
                                         setShowWithdrawProfitModal(true);
                                       }}
                                       className="text-[9.5px] font-bold text-amber-900 bg-amber-200/90 hover:bg-amber-300 px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shrink-0 ml-1.5"
-                                      title="Take profit from cash box"
+                                      title="Take remaining profit from cash box"
                                     >
                                       <Crown size={11} className="text-amber-700" />
                                       <span>Take Profit</span>
                                     </button>
-                                  )}
+                                  ) : (organizerProfitMap.byGroupId[g.id]?.earnedProfit ?? 0) > 0 && (organizerProfitMap.byGroupId[g.id]?.remainingProfit ?? 0) === 0 ? (
+                                    <span className="text-[9.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg shrink-0 ml-1.5">
+                                      Profit Taken ✓
+                                    </span>
+                                  ) : null}
                                 </div>
                               ) : (
                                 <div className="space-y-1">
@@ -6765,6 +6811,7 @@ Thank you for your prompt payment! 🙏`;
                                   {canRescheduleAuction && (
                                     <button
                                       type="button"
+                                      data-action="chits:reschedule_auction"
                                       onClick={() => setScheduleModalGroup(g)}
                                       className="text-[10px] sm:text-[10.5px] font-bold text-brand-700 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                                     >
@@ -6792,9 +6839,11 @@ Thank you for your prompt payment! 🙏`;
                                 </button>
 
                                 <button
-                                  disabled={!canLaunchMonth0}
-                                  onClick={() => canLaunchMonth0 && setMonth0LaunchModalGroup(g)}
-                                  className={`text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap ${canLaunchMonth0 ? 'bg-amber-600 hover:bg-amber-700 active:scale-95 cursor-pointer' : 'bg-amber-600/60 opacity-75 cursor-not-allowed'
+                                  type="button"
+                                  data-action="chits:launch_month0"
+                                  disabled={!canChitsLaunchMonth0}
+                                  onClick={() => canChitsLaunchMonth0 && setMonth0LaunchModalGroup(g)}
+                                  className={`text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap ${canChitsLaunchMonth0 ? 'bg-amber-600 hover:bg-amber-700 active:scale-95 cursor-pointer' : 'bg-amber-600/60 opacity-75 cursor-not-allowed'
                                     }`}
                                 >
                                   <Rocket size={14} className="shrink-0" />
@@ -8643,17 +8692,18 @@ Thank you for your prompt payment! 🙏`;
 
                                 <button
                                   type="button"
+                                  data-action="chits:swap_ticket"
                                   onClick={() => {
-                                    if (!member?.profileId) return;
+                                    if (!member?.profileId || !canSwapTicket) return;
                                     setSplitModalTicket(member);
                                     setSplitPayers(member?.splitPool || [
                                       { name: member?.name || 'Person 1', part: Math.round(standardDue / 2) },
                                       { name: 'Person 2', part: Math.round(standardDue / 2) }
                                     ]);
                                   }}
-                                  disabled={!member?.profileId}
+                                  disabled={!member?.profileId || !canSwapTicket}
                                   className={`text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${member?.profileId && member?.splitPool
-                                    ? 'bg-purple-50 text-purple-700 border-purple-300 shadow-2xs'
+                                    ? 'bg-purple-50 text-purple-700 border-purple-300 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed'
                                     : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed'
                                     }`}
                                 >
@@ -8662,14 +8712,15 @@ Thank you for your prompt payment! 🙏`;
 
                                 <button
                                   type="button"
+                                  data-action="chits:swap_ticket"
                                   onClick={() => {
-                                    if (!member?.profileId) return;
+                                    if (!member?.profileId || !canSwapTicket) return;
                                     setExitModalTicket(member);
                                     setExitMonthVal(member?.exitMonth || (editingGroup?.currentMonth || 1) + 1);
                                   }}
-                                  disabled={!member?.profileId}
+                                  disabled={!member?.profileId || !canSwapTicket}
                                   className={`text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${member?.profileId && member?.exitMonth
-                                    ? 'bg-rose-50 text-rose-700 border-rose-300 shadow-2xs'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-300 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed'
                                     : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed'
                                     }`}
                                 >
@@ -8678,15 +8729,16 @@ Thank you for your prompt payment! 🙏`;
 
                                 <button
                                   type="button"
+                                  data-action="chits:swap_ticket"
                                   onClick={() => {
-                                    if (!member?.profileId) return;
+                                    if (!member?.profileId || !canSwapTicket) return;
                                     setTransferModalTicket(member);
                                     setTransferRecipientId('');
                                     setTransferMonthVal((editingGroup?.currentMonth || 1) + 1);
                                   }}
-                                  disabled={!member?.profileId}
+                                  disabled={!member?.profileId || !canSwapTicket}
                                   className={`text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${member?.profileId && member?.transferredFrom
-                                    ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-2xs'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed'
                                     : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed'
                                     }`}
                                 >
