@@ -62,6 +62,7 @@ export type PermissionAction =
   | 'treasury:view'
   | 'treasury:view_cash_box'
   | 'treasury:view_banks'
+  | 'treasury:view_float'
   | 'treasury:collect_cash'
   | 'treasury:move_money'
   | 'treasury:confirm_atm'
@@ -195,6 +196,7 @@ export const ACTION_PERMISSIONS: Record<PermissionAction, string[]> = {
   'treasury:view': ['admin', 'auditor'],
   'treasury:view_cash_box': ['admin', 'manager', 'auditor'],
   'treasury:view_banks': ['admin'],
+  'treasury:view_float': ['admin', 'manager', 'auditor'],
   'treasury:collect_cash': ['admin', 'manager', 'collections_agent'],
   'treasury:move_money': ['admin'],
   'treasury:confirm_atm': ['admin'],

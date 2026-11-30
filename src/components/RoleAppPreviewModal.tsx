@@ -107,7 +107,7 @@ const DEFAULT_SYSTEM_ROLES: CustomRoleRecord[] = [
       'chits:view', 'chits:create', 'chits:edit', 'chits:launch_month0', 'chits:reschedule_auction', 'chits:configure_laaba_seetu', 'chits:swap_ticket', 'chits:delete',
       'members:view', 'members:enroll', 'members:edit', 'members:collect', 'members:waive_penalties', 'members:suspend', 'members:pair_qr', 'members:revoke_qr', 'members:batch_qr', 'members:reset_mpin', 'members:export', 'members:delete',
       'auctions:view', 'auctions:conduct', 'auctions:bid', 'auctions:conclude', 'auctions:override_floor', 'auctions:edit_historical', 'auctions:disburse', 'auctions:issue_receipt', 'auctions:view_history_kpis',
-      'treasury:view', 'treasury:view_cash_box', 'treasury:view_banks', 'treasury:collect_cash', 'treasury:move_money', 'treasury:confirm_atm', 'treasury:deposit', 'treasury:recover_float', 'treasury:personal_draw', 'treasury:settle_draw', 'treasury:withdraw_organizer_profit', 'treasury:delete_transaction', 'treasury:reconcile',
+      'treasury:view', 'treasury:view_cash_box', 'treasury:view_banks', 'treasury:view_float', 'treasury:collect_cash', 'treasury:move_money', 'treasury:confirm_atm', 'treasury:deposit', 'treasury:recover_float', 'treasury:personal_draw', 'treasury:settle_draw', 'treasury:withdraw_organizer_profit', 'treasury:delete_transaction', 'treasury:reconcile',
       'reports:view', 'reports:view_pnl', 'reports:export', 'reports:export_checklist', 'reports:export_ledger', 'reports:view_defaulters', 'reports:view_receipts', 'reports:view_audit_logs', 'reports:export_audit',
       'communication:view', 'communication:broadcast', 'communication:pre_auction', 'communication:post_auction', 'communication:due_alerts', 'communication:custom', 'communication:manage_templates',
       'system:manage_users', 'system:manage_staff', 'system:manage_roles', 'system:branding', 'system:maintenance_mode', 'system:reset_database'
@@ -126,7 +126,7 @@ const DEFAULT_SYSTEM_ROLES: CustomRoleRecord[] = [
       'chits:view', 'chits:create', 'chits:edit', 'chits:reschedule_auction', 'chits:configure_laaba_seetu', 'chits:swap_ticket',
       'members:view', 'members:enroll', 'members:edit', 'members:collect', 'members:suspend', 'members:pair_qr', 'members:revoke_qr', 'members:batch_qr', 'members:reset_mpin', 'members:export',
       'auctions:view', 'auctions:conduct', 'auctions:bid', 'auctions:conclude', 'auctions:disburse', 'auctions:issue_receipt', 'auctions:view_history_kpis',
-      'treasury:view_cash_box', 'treasury:collect_cash', 'treasury:recover_float',
+      'treasury:view_cash_box', 'treasury:view_float', 'treasury:collect_cash', 'treasury:recover_float',
       'communication:view', 'communication:broadcast', 'communication:pre_auction', 'communication:post_auction', 'communication:due_alerts', 'communication:custom', 'communication:manage_templates',
       'reports:view', 'reports:export_checklist', 'reports:export_ledger', 'reports:view_defaulters', 'reports:view_receipts'
     ],
@@ -175,7 +175,7 @@ const DEFAULT_SYSTEM_ROLES: CustomRoleRecord[] = [
       'chits:view',
       'members:view', 'members:export',
       'auctions:view', 'auctions:view_history_kpis',
-      'treasury:view', 'treasury:view_cash_box',
+      'treasury:view', 'treasury:view_cash_box', 'treasury:view_float',
       'reports:view', 'reports:view_pnl', 'reports:export', 'reports:export_checklist', 'reports:export_ledger', 'reports:view_defaulters', 'reports:view_receipts', 'reports:view_audit_logs', 'reports:export_audit'
     ],
   },
@@ -263,15 +263,16 @@ const ALL_ACTIONS: ActionMeta[] = [
   { key: 'auctions:issue_receipt', label: 'Print Winner Payout Receipt', desc: 'Generate and print the official winner prize payout settlement receipt', category: 'Auctions & Bidding Tab', icon: Check },
   { key: 'auctions:view_history_kpis', label: 'View Auction History Summary Bento Cards', desc: 'Show cumulative Disbursed, Pool Discount, Completed Rounds & Laaba Seetu KPI cards in Auction Archive', category: 'Auctions & Bidding Tab', icon: BarChart3 },
 
-  // 5. Treasury Tab (12 Actions)
+  // 5. Treasury Tab (14 Actions)
   { key: 'treasury:view', label: 'View All Cash & Bank Balances', desc: 'Combined total balance across Cash Box and all bank accounts', category: 'Treasury Tab', icon: Vault },
   { key: 'treasury:view_cash_box', label: 'View Cash Box (Cash in Hand)', desc: 'Check physical cash box balance and cash drawer money', category: 'Treasury Tab', icon: Coins },
   { key: 'treasury:view_banks', label: 'View Bank Balances (Kishor / Dad / Mom)', desc: 'Inspect account balances for digital collections and payments', category: 'Treasury Tab', icon: Landmark },
+  { key: 'treasury:view_float', label: 'View Active Treasury Float Tracker', desc: 'Inspect active injected floating capital amounts, depositors, and float status in Treasury', category: 'Treasury Tab', icon: Layers },
   { key: 'treasury:collect_cash', label: 'Accept Cash Payments', desc: 'Receive physical cash from members and add to Cash Box', category: 'Treasury Tab', icon: Plus },
   { key: 'treasury:move_money', label: 'Move Money (ATM / Bank Transfer)', desc: 'Withdraw money from bank into Cash Box or transfer between banks', category: 'Treasury Tab', icon: ArrowRight },
   { key: 'treasury:confirm_atm', label: 'Confirm ATM Cash Received in Box', desc: 'Verify physical cash arrived and credit it into Cash Box', category: 'Treasury Tab', icon: CheckCircle2 },
-  { key: 'treasury:deposit', label: 'Deposit Owner Reserve / Extra Funds', desc: 'Add external personal or reserve money into the cash box', category: 'Treasury Tab', icon: Plus },
-  { key: 'treasury:recover_float', label: 'Collect Field Cash from Staff', desc: 'Take collected cash from field agents and deposit into main box', category: 'Treasury Tab', icon: RotateCcw },
+  { key: 'treasury:deposit', label: 'Inject Treasury Float (Deposit Reserve)', desc: 'Inject external emergency funds, owner reserve, or auction bridge float into any vault', category: 'Treasury Tab', icon: Plus },
+  { key: 'treasury:recover_float', label: 'Recover / Return Treasury Float', desc: 'Take back or return active injected floating capital from cash or bank vaults', category: 'Treasury Tab', icon: RotateCcw },
   { key: 'treasury:personal_draw', label: 'Log Expenses & Personal Spends', desc: 'Record petty cash expenses like petrol, maintenance, or owner draws', category: 'Treasury Tab', icon: DollarSign },
   { key: 'treasury:settle_draw', label: 'Repay Personal Advance / Spends', desc: 'Record repayment of borrowed money back into the cash box', category: 'Treasury Tab', icon: Check },
   { key: 'treasury:withdraw_organizer_profit', label: 'Take / Withdraw Organizer Profit', desc: 'Withdraw realized Month 0 launch profits out of the physical cash box or bank into personal ownership', category: 'Treasury Tab', icon: Crown },
@@ -362,8 +363,9 @@ const ACTION_MATCH_RULES: { key: PermissionAction; match: (lower: string) => boo
   { key: 'treasury:personal_draw', match: (t) => t.includes('personal draw') || t.includes('log spend') || t.includes('cash spend') || t.includes('petty cash') },
   { key: 'treasury:move_money', match: (t) => t.includes('move money') || t.includes('bank transfer') || t.includes('inter-vault') || t.includes('relocation') },
   { key: 'treasury:reconcile', match: (t) => t.includes('count notes') || t.includes('denomination') || t.includes('reconcil') || t.includes('cash note counter') },
-  { key: 'treasury:deposit', match: (t) => t.includes('deposit reserve') || t.includes('deposit owner') || t.includes('extra funds') },
-  { key: 'treasury:recover_float', match: (t) => t.includes('collect field cash') || t.includes('recover float') || t.includes('staff float') },
+  { key: 'treasury:deposit', match: (t) => t.includes('inject float') || t.includes('deposit money') || t.includes('deposit emergency') || t.includes('deposit reserve') || t.includes('deposit owner') || t.includes('extra funds') },
+  { key: 'treasury:recover_float', match: (t) => t.includes('recover float') || t.includes('recover / return') || t.includes('take back') || t.includes('collect field cash') || t.includes('staff float') },
+  { key: 'treasury:view_float', match: (t) => t.includes('treasury float') || t.includes('floating capital') || t.includes('active float') || t.includes('float:') },
   { key: 'treasury:settle_draw', match: (t) => t.includes('repay personal') || t.includes('settle draw') || t.includes('repay advance') },
   { key: 'treasury:delete_transaction', match: (t) => t.includes('delete transaction') || t.includes('cancel transaction') || t.includes('reverse payment') },
   { key: 'treasury:view_cash_box', match: (t) => t.includes('cash box') || t.includes('cash in hand') },
