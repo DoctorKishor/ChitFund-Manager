@@ -1,38 +1,29 @@
 // ══════════════════════════════════════════════════════════════════════════
-// Chit Funds Manager — Progressive Web App (PWA) Service Worker
-// Version: 1.0.0
-// Caches static app shell for instant offline barrier display & PWA installability
+// Finance — Strictly Online-Only PWA Service Worker
+// Version: 2.0.0
+// Precaches only offline fallback and manifest; never caches HTML documents,
+// gate routes, or backend API traffic.
 // ══════════════════════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'chitfund-pwa-v1';
+const CACHE_NAME = 'finance-pwa-v2';
 
-const STATIC_SHELL_ASSETS = [
-  '/',
+const PRECACHE_ASSETS = [
   '/offline.html',
-  '/manifest.json',
-  '/logo.svg',
-  '/favicon.svg',
-  '/favicon.ico',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-192.png',
-  '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
-  '/fonts/Awesome.ttf'
+  '/manifest.json'
 ];
 
-// 1. Install Phase — Precache App Shell
+// 1. Install Phase — Precache minimal offline page and manifest only
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_SHELL_ASSETS).catch((err) => {
+      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('PWA service worker precache warning:', err);
       });
     }).then(() => self.skipWaiting())
   );
 });
 
-// 2. Activate Phase — Clean Up Obsolete Caches & Claim Clients Immediately
+// 2. Activate Phase — Purge all legacy caches & claim clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -47,75 +38,51 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 3. Fetch Phase
+// 3. Fetch Phase — Strictly Online-Only
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Exclude non-GET requests
-  if (request.method !== 'GET') {
+  // Only handle http/https GET requests
+  if (request.method !== 'GET' || !url.protocol.startsWith('http')) {
     return;
   }
 
-  // Strictly NEVER cache Supabase API calls, authentication tokens, or realtime websocket traffic
+  // Strictly bypass gate endpoints, Supabase API/realtime, auth, and health checks
   if (
+    url.pathname.startsWith('/__gate/') ||
+    url.pathname === '/__gate' ||
     url.hostname.includes('supabase.co') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.includes('/auth/') ||
     url.pathname.includes('api-health.json')
   ) {
-    return; // Pass through to network directly
-  }
-
-  // Strategy A: Page Navigations (HTML documents)
-  // Try Network first. If device is offline, return cached App Shell or offline.html
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          // Device is offline: Serve cached root document or dedicated offline shell
-          return caches.match(request).then((cachedResponse) => {
-            return cachedResponse || caches.match('/') || caches.match('/offline.html');
-          });
-        })
-    );
     return;
   }
 
-  // Strategy B: Static Assets (Next.js chunks, CSS, JS, fonts, SVGs, PNGs)
-  // Stale-While-Revalidate for maximum responsiveness
+  // Page Navigations (HTML documents): Always hit network with no-store; never cache HTML.
+  // On offline/network failure, serve only the neutral offline.html fallback.
   if (
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/fonts/') ||
-    url.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp|woff|woff2|ttf|eot|ico|css|js)$/)
+    request.mode === 'navigate' ||
+    (request.headers.get('accept') || '').includes('text/html')
   ) {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        const fetchPromise = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              const responseClone = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
-            }
-            return networkResponse;
-          })
-          .catch(() => cachedResponse);
-
-        return cachedResponse || fetchPromise;
-      })
+      fetch(request.url, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      }).catch(() => caches.match('/offline.html'))
     );
     return;
   }
 
-  // Default: Network with Cache Fallback
-  event.respondWith(
-    fetch(request).catch(() => caches.match(request))
-  );
+  // Manifest / offline fallback: network-first with precache fallback
+  if (url.pathname === '/offline.html' || url.pathname === '/manifest.json') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(url.pathname))
+    );
+    return;
+  }
+
+  // All other requests go directly to the network (strictly online-only)
+  event.respondWith(fetch(request));
 });

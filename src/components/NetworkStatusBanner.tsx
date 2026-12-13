@@ -114,7 +114,7 @@ export default function NetworkStatusBanner() {
             No Internet Connection
           </h2>
           <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-            Chit Funds Manager requires an active network connection to safeguard live treasury balances, live bidding auctions, and encrypted member ledgers.
+            Finance requires an active network connection to safeguard live account balances and encrypted synchronization.
           </p>
         </div>
 

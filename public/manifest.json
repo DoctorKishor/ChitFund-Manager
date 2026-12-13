@@ -1,11 +1,11 @@
 {
-  "name": "Chit Funds Manager",
-  "short_name": "ChitFunds",
-  "description": "Enterprise Chit Fund Management & Digital Banking Treasury",
+  "name": "Finance",
+  "short_name": "Finance",
+  "description": "Personal & Business Finance",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B0F19",
-  "theme_color": "#2A1DB8",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
   "orientation": "portrait-primary",
   "scope": "/",
   "id": "/",
@@ -40,7 +40,7 @@
       "purpose": "maskable"
     },
     {
-      "src": "/logo.svg",
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
@@ -48,25 +48,24 @@
   ],
   "shortcuts": [
     {
-      "name": "Dashboard Overview",
+      "name": "Overview",
       "url": "/?tab=dashboard",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Live Auctions",
-      "url": "/?tab=auctions",
+      "name": "Entries",
+      "url": "/?tab=members",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Treasury Vaults",
+      "name": "Accounts",
       "url": "/?tab=cash",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Member Passbook",
-      "url": "/passbook",
+      "name": "Statements",
+      "url": "/?tab=reports",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }
-

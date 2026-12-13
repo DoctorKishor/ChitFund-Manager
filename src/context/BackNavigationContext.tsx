@@ -183,10 +183,10 @@ export function BackNavigationProvider({ children }: { children: React.ReactNode
             {/* Title & Explanatory Text */}
             <div className="space-y-1.5">
               <h3 className="text-base font-black text-slate-900 tracking-tight font-display">
-                Exit Chit Funds Manager?
+                Exit Finance?
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
-                Are you sure you want to close the workspace? Your session, recorded ledger entries, and treasury balances remain safely saved.
+                Are you sure you want to close the workspace? Your session, recorded entries, and account balances remain safely saved.
               </p>
             </div>
 

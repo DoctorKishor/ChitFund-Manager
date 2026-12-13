@@ -38,7 +38,7 @@ export default function ServiceWorkerRegistration() {
               if (installingWorker) {
                 installingWorker.onstatechange = () => {
                   if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    console.log('ChitFunds PWA update available.');
+                    console.log('Finance PWA update available.');
                   }
                 };
               }
@@ -56,7 +56,7 @@ export default function ServiceWorkerRegistration() {
       setDeferredPrompt(e as BeforeInstallPromptEvent);
 
       // Check if user dismissed recently (persisted for the session)
-      const dismissed = sessionStorage.getItem('chitfund_pwa_install_dismissed');
+      const dismissed = sessionStorage.getItem('finance_pwa_install_dismissed');
       if (!dismissed) {
         setShowInstallBanner(true);
       }
@@ -88,7 +88,7 @@ export default function ServiceWorkerRegistration() {
 
   const handleDismiss = () => {
     setShowInstallBanner(false);
-    sessionStorage.setItem('chitfund_pwa_install_dismissed', 'true');
+    sessionStorage.setItem('finance_pwa_install_dismissed', 'true');
   };
 
   if (isStandalone || !showInstallBanner || !deferredPrompt) {
@@ -113,14 +113,14 @@ export default function ServiceWorkerRegistration() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="text-xs font-bold text-white tracking-tight truncate font-display">
-                Install Chit Funds
+                Install Finance
               </p>
               <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
                 PWA
               </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate leading-snug">
-              Instant offline shell &amp; home screen app
+              Quick access &amp; home screen app
             </p>
           </div>
         </div>

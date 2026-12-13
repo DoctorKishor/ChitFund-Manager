@@ -29,9 +29,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Chit Funds Manager",
-  description: "Enterprise Chit Fund Management & Digital Banking Treasury",
-  applicationName: "Chit Funds Manager",
+  title: "Finance",
+  description: "Personal & Business Finance",
+  applicationName: "Finance",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Chit Funds Manager",
+    title: "Finance",
   },
 };
 
