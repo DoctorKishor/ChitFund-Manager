@@ -991,10 +991,11 @@ export default function LiveAuctionEngine() {
     });
   }, [group, isCurrentMonthAuctionCompleted]);
 
-  // Is the scheduled auction date today?
+  // Is the scheduled auction date today or already due/past (awaiting conduct)?
   const isAuctionDateToday = useMemo(() => {
     if (!targetAuctionDate) return true;
     if (group?.currentMonth === 0) return true;
+    if (targetAuctionDate.getTime() <= Date.now()) return true;
     const today = new Date();
     return (
       today.getFullYear() === targetAuctionDate.getFullYear() &&
@@ -1528,6 +1529,8 @@ export default function LiveAuctionEngine() {
             is_live_auction_active: false,
             live_auction_started_at: null,
             live_bid_stream: [],
+            next_auction_date: null,
+            next_auction_time: null,
           }).eq('id', group.id);
 
           if (winnerId && !winnerId.startsWith('slot-')) {
@@ -1550,6 +1553,12 @@ export default function LiveAuctionEngine() {
             action_description: `AUCTION CONCLUDED: Group "${group.name}" Month ${group.currentMonth} won by ${winningMember?.fullName || 'Member'} with discount ${formatCurrency(highestBid)}. Net Payout: ${formatCurrency(netPayout)}. Session Duration: ${finalSessionDuration}. (Active cycle remains Month ${group.currentMonth} until calendar month advances).`,
             target_table: 'auction_logs',
           });
+        } else if (group.next_auction_date) {
+          // Clear one-off cycle reschedule override so next month falls back to the recurring schedule
+          await supabase.from('chit_groups').update({
+            next_auction_date: null,
+            next_auction_time: null,
+          }).eq('id', group.id);
         }
       }
 
@@ -1572,6 +1581,8 @@ export default function LiveAuctionEngine() {
         currentMonth: group.currentMonth,
         kai_iruppu_pool: nextPool,
         status: isCompleting ? 'completed' : 'active',
+        next_auction_date: null,
+        next_auction_time: null,
       }) : null);
 
       if (group.id) {
@@ -3196,7 +3207,7 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                            NEXT LIVE AUCTION IN
+                            {isCountdownZero ? 'AUCTION READY · AWAITING START' : 'NEXT LIVE AUCTION IN'}
                           </span>
                           <span className="text-xs text-slate-500 font-medium">
                             Month {group.currentMonth} Competitive Discount Bidding · {formatCurrency(group.totalValue)} Scheme Pool
@@ -4181,7 +4192,9 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                       </div>
 
                       <div className="mt-2.5 text-center">
-                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Next Live Auction In</p>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                          {isCountdownZero ? 'Scheduled Time Reached · Ready to Start' : 'Next Live Auction In'}
+                        </p>
                         <div className="flex justify-center items-center gap-1 mt-2">
                           <div className="bg-white/10 border border-white/15 rounded-xl px-2 py-1 min-w-[46px]">
                             <span className="text-xl sm:text-2xl font-black text-white block font-mono leading-tight">{String(countdown.days).padStart(2, '0')}</span>

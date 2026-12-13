@@ -833,8 +833,14 @@ export default function CommunicationBroadcastCenter({ onAddAuditLog }: Communic
           // Check if Laaba Seetu is active (kai_iruppu_pool >= total_value)
           const isLaabaSeetu = kaiIruppu >= totalVal && currentM > 0;
 
+          // Find winner details from auction logs first so schedule knows if current cycle concluded
+          const groupLogs = (logsData || []).filter((l: any) => l.group_id === g.id && Number(l.month) === currentM);
+
           // Compute dates
-          const calcAuctionDate = computeNextAuctionDateTime(g);
+          const calcAuctionDate = computeNextAuctionDateTime({
+            ...g,
+            has_auction_concluded: groupLogs.length > 0,
+          });
           const formattedDate = formatDatePretty(calcAuctionDate);
           const formattedDateShort = formatShortDate(calcAuctionDate);
           const formattedDayTamil = TAMIL_DAYS[calcAuctionDate.getDay()] || 'ஞாயிறு';
@@ -849,8 +855,6 @@ export default function CommunicationBroadcastCenter({ onAddAuditLog }: Communic
           );
           const formattedNextDate = formatDatePretty(nextMonthSunday);
 
-          // Find winner details from auction logs
-          const groupLogs = (logsData || []).filter((l: any) => l.group_id === g.id && Number(l.month) === currentM);
           const latestLog = groupLogs[0] || (logsData || []).find((l: any) => l.group_id === g.id);
 
           let winnerName = 'Awaiting Auction';

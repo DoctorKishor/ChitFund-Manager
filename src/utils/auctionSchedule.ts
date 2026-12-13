@@ -77,6 +77,8 @@ export function computeNextAuctionDateTime(config?: AuctionScheduleConfig | null
   const targetHour = parseInt(hStr || '19', 10);
   const targetMinute = parseInt(mStr || '0', 10);
 
+  const isConcluded = Boolean(config?.has_auction_concluded || config?.hasAuctionConcluded);
+
   // 1. If explicit next_auction_date is configured by admin
   if (config?.next_auction_date) {
     const [yStr, moStr, dStr] = config.next_auction_date.split('-');
@@ -91,7 +93,11 @@ export function computeNextAuctionDateTime(config?: AuctionScheduleConfig | null
         0
       );
       if (!isNaN(explicitDate.getTime())) {
-        return explicitDate;
+        // Keep the explicit target date active until the current auction concludes;
+        // if already concluded and the override date has passed, fall through to the next cycle.
+        if (!isConcluded || explicitDate.getTime() > Date.now()) {
+          return explicitDate;
+        }
       }
     }
   }
@@ -118,7 +124,6 @@ export function computeNextAuctionDateTime(config?: AuctionScheduleConfig | null
     if (startYear !== undefined && !isNaN(startYear) && startMonth !== undefined && !isNaN(startMonth)) {
       // M0 is launch month (no auction), M1 is 1st live auction, M2 is 2nd live auction
       let monthNum = config.current_month === 0 ? 1 : Number(config.current_month);
-      const isConcluded = Boolean(config.has_auction_concluded || config.hasAuctionConcluded);
       if (isConcluded) {
         monthNum += 1;
       }
@@ -139,9 +144,9 @@ export function computeNextAuctionDateTime(config?: AuctionScheduleConfig | null
         0
       );
 
-      // If this target has already passed and no explicit future override date is set,
-      // count down to the next upcoming auction round so the timer doesn't freeze at 0
-      if (target.getTime() <= Date.now()) {
+      // Only roll forward to the following round if the current round has ALREADY concluded.
+      // Never skip an un-conducted auction just because the scheduled time has elapsed.
+      if (isConcluded && target.getTime() <= Date.now()) {
         monthNum += 1;
         targetMonthDate = new Date(startYear, startMonth + monthNum, 1);
         canonicalSunday = getFirstSundayOnOrAfterDay(
@@ -181,12 +186,12 @@ export function computeNextAuctionDateTime(config?: AuctionScheduleConfig | null
     0
   );
 
-  // If this month's target is in the future, use it
-  if (thisMonthTarget.getTime() > now.getTime()) {
+  // If this month's auction has not concluded yet (or is still in the future), keep this month's target
+  if (!isConcluded || thisMonthTarget.getTime() > now.getTime()) {
     return thisMonthTarget;
   }
 
-  // Otherwise, use next month's first Sunday on or after cutoff day
+  // Otherwise (already concluded and elapsed), use next month's first Sunday on or after cutoff day
   const nextMonthSunday = getFirstSundayOnOrAfterDay(currentYear, currentMonth + 1, defaultCutoffDay);
   return new Date(
     nextMonthSunday.getFullYear(),

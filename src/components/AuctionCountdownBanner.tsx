@@ -205,6 +205,7 @@ export default function AuctionCountdownBanner({
         next_auction_time: activeConfig.nextAuctionTime,
         start_date: activeConfig.startDate,
         current_month: activeConfig.currentMonth,
+        has_auction_concluded: activeConfig.hasAuctionConcluded,
       });
       setCountdown(calculateAuctionCountdown(target));
     };
@@ -334,6 +335,11 @@ export default function AuctionCountdownBanner({
               {countdown.isLive ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-[#E41414] text-white animate-pulse shadow-xs">
                   <Radio size={10} className="animate-spin" /> Live Bidding Active
+                </span>
+              ) : countdown.isPast ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-[#FFBB38]/20 text-[#FFBB38] border border-[#FFBB38]/40">
+                  <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-[#FFBB38]" />
+                  Awaiting Auction Start (Month {currentMonth})
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-[#02B15A]/15 text-[#02B15A] border border-[#02B15A]/30">
