@@ -21,6 +21,9 @@ describe('Finance PWA & online-only sw.js configuration', () => {
     const sw = fs.readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
     assert.match(sw, /__gate/);
     assert.doesNotMatch(sw, /'\/',/);
+    assert.doesNotMatch(sw, /\/passbook/);
     assert.doesNotMatch(sw, /caches\.match\(['"]\/['"]\)/);
+    assert.match(sw, /cache:\s*['"]no-store['"]/);
+    assert.match(sw, /redirect:\s*request\.redirect/);
   });
 });

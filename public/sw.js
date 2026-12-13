@@ -70,6 +70,7 @@ self.addEventListener('fetch', (event) => {
       fetch(request.url, {
         cache: 'no-store',
         credentials: 'same-origin',
+        redirect: request.redirect,
       }).catch(() => caches.match('/offline.html'))
     );
     return;
