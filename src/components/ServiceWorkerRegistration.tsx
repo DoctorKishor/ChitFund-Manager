@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import AppLogo from '@/components/AppLogo';
+import { registerServiceWorkerWhenReady } from '@/utils/swRegister';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -28,25 +29,30 @@ export default function ServiceWorkerRegistration() {
     }
 
     // 1. Register Service Worker for offline shell and PWA support
+    let cleanupSwRegistration: (() => void) | undefined;
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('/sw.js')
-          .then((registration) => {
-            registration.onupdatefound = () => {
-              const installingWorker = registration.installing;
-              if (installingWorker) {
-                installingWorker.onstatechange = () => {
-                  if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    console.log('Finance PWA update available.');
-                  }
-                };
-              }
-            };
-          })
-          .catch((error) => {
-            console.warn('PWA service worker registration failed:', error);
-          });
+      cleanupSwRegistration = registerServiceWorkerWhenReady({
+        readyState: document.readyState,
+        addEventListener: (type, listener) => window.addEventListener(type, listener),
+        removeEventListener: (type, listener) => window.removeEventListener(type, listener),
+        register: (scriptUrl) =>
+          navigator.serviceWorker
+            .register(scriptUrl)
+            .then((registration) => {
+              registration.onupdatefound = () => {
+                const installingWorker = registration.installing;
+                if (installingWorker) {
+                  installingWorker.onstatechange = () => {
+                    if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                      console.log('Finance PWA update available.');
+                    }
+                  };
+                }
+              };
+            })
+            .catch((error) => {
+              console.warn('PWA service worker registration failed:', error);
+            }),
       });
     }
 
@@ -65,14 +71,17 @@ export default function ServiceWorkerRegistration() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
     // 3. Listen for app installed
-    window.addEventListener('appinstalled', () => {
+    const handleAppInstalled = () => {
       setShowInstallBanner(false);
       setDeferredPrompt(null);
       setIsStandalone(true);
-    });
+    };
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      cleanupSwRegistration?.();
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
