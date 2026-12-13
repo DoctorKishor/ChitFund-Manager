@@ -9,6 +9,7 @@ import { SystemSettingsProvider } from "@/context/SystemSettingsContext";
 import { BackNavigationProvider } from "@/context/BackNavigationContext";
 import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 import NetworkStatusBanner from "@/components/NetworkStatusBanner";
+import MasterLockGate from "@/components/MasterLockGate";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -60,21 +61,23 @@ export default function RootLayout({
       className={`${inter.variable} ${plusJakartaSans.variable} h-full antialiased bg-slate-50`}
     >
       <body className="min-h-full bg-slate-50 text-slate-800 flex flex-col selection:bg-brand-500 selection:text-white">
-        <ServiceWorkerRegistration />
-        <NetworkStatusBanner />
-        <AuthProvider>
-          <OrganizationProvider>
-            <SystemSettingsProvider>
-              <MaintenanceProvider>
-                <WalletProvider>
-                  <BackNavigationProvider>
-                    {children}
-                  </BackNavigationProvider>
-                </WalletProvider>
-              </MaintenanceProvider>
-            </SystemSettingsProvider>
-          </OrganizationProvider>
-        </AuthProvider>
+        <MasterLockGate>
+          <ServiceWorkerRegistration />
+          <NetworkStatusBanner />
+          <AuthProvider>
+            <OrganizationProvider>
+              <SystemSettingsProvider>
+                <MaintenanceProvider>
+                  <WalletProvider>
+                    <BackNavigationProvider>
+                      {children}
+                    </BackNavigationProvider>
+                  </WalletProvider>
+                </MaintenanceProvider>
+              </SystemSettingsProvider>
+            </OrganizationProvider>
+          </AuthProvider>
+        </MasterLockGate>
       </body>
     </html>
   );
