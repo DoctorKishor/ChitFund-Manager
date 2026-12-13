@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import vm from 'node:vm';
 import {
   buildCalculatorManifest,
@@ -20,12 +21,20 @@ describe('calculator-trigger PWA & disguise', () => {
     assert.doesNotMatch(combined, /chit|finance|pages\.dev|supabase|unlock|master.?lock|kill.?switch/i);
   });
 
-  it('exposes installable Calculator manifest and standalone display', () => {
+  it('exposes installable Calculator manifest with PNG any and maskable icons', () => {
     const manifest = JSON.parse(buildCalculatorManifest());
     assert.equal(manifest.name, 'Calculator');
     assert.equal(manifest.short_name, 'Calculator');
     assert.equal(manifest.display, 'standalone');
-    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1);
+    const srcs = manifest.icons.map((i) => i.src);
+    assert.ok(srcs.includes('/icon-192.png'));
+    assert.ok(srcs.includes('/icon-512.png'));
+    assert.ok(srcs.includes('/icon-maskable-512.png'));
+
+    for (const file of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) {
+      const buf = fs.readFileSync(new URL(`../public/${file}`, import.meta.url));
+      assert.equal(buf.subarray(0, 4).toString('hex'), '89504e47', `${file} must be a valid PNG`);
+    }
   });
 
   it('never triggers state change on GET requests (link preview safe)', async () => {
@@ -144,8 +153,69 @@ describe('calculator-trigger PWA & disguise', () => {
     assert.match(html, /data-action="theme"/);
 
     const sw = buildCalculatorServiceWorker();
-    assert.match(sw, /quickcalc-static-v2/);
+    assert.match(sw, /quickcalc-static-v3/);
     assert.match(sw, /request\.mode\s*===\s*'navigate'/);
+    assert.match(html, /beforeinstallprompt/);
+    assert.match(html, /id="installPopup"/);
+    assert.match(html, /apple-touch-icon\.png/);
+  });
+
+  it('shows install popup when beforeinstallprompt fires outside standalone and triggers prompt on Install click', async () => {
+    const html = buildCalculatorHtml();
+    const match = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(match);
+
+    const outputEl = { textContent: '', style: {} };
+    const historyEl = { textContent: '' };
+    const installPopup = { hidden: true };
+    const installHint = { textContent: '' };
+    const installBtnListeners = {};
+    const installDismissListeners = {};
+    const installBtn = { hidden: false, addEventListener(t, fn) { installBtnListeners[t] = fn; } };
+    const installDismiss = { addEventListener(t, fn) { installDismissListeners[t] = fn; } };
+    const windowListeners = {};
+
+    const sandbox = {
+      document: {
+        documentElement: { getAttribute() { return null; }, setAttribute() {} },
+        getElementById(id) {
+          if (id === 'output') return outputEl;
+          if (id === 'history') return historyEl;
+          if (id === 'installPopup') return installPopup;
+          if (id === 'installHint') return installHint;
+          if (id === 'installBtn') return installBtn;
+          if (id === 'installDismiss') return installDismiss;
+          return null;
+        },
+        querySelector() {
+          return { addEventListener() {}, querySelectorAll() { return []; } };
+        },
+      },
+      window: {
+        matchMedia() { return { matches: false, addEventListener() {} }; },
+        addEventListener(type, fn) { windowListeners[type] = fn; },
+      },
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)' },
+      localStorage: { getItem() { return null; }, setItem() {} },
+      sessionStorage: { getItem() { return null; }, setItem() {} },
+      fetch: async () => ({ ok: true, async json() { return { result: '0' }; } }),
+      Object, Number, String, Array, JSON, Math,
+    };
+
+    vm.runInNewContext(match[1], sandbox);
+
+    assert.equal(installPopup.hidden, true);
+    let prompted = false;
+    windowListeners.beforeinstallprompt({
+      preventDefault() {},
+      async prompt() { prompted = true; },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    assert.equal(installPopup.hidden, false);
+
+    await installBtnListeners.click();
+    assert.equal(prompted, true);
+    assert.equal(installPopup.hidden, true);
   });
 
   it('preserves leading-zero 031200 and 12-digit unlock code via POST /api/calc while formatting arithmetic locally', async () => {

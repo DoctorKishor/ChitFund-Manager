@@ -3,6 +3,11 @@
   "name": "c",
   "main": "src/worker.ts",
   "compatibility_date": "2026-09-26",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
   "d1_databases": [
     {
       "binding": "LOCK_STATE_DB",

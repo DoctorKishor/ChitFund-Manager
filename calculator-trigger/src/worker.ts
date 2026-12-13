@@ -8,7 +8,15 @@ import {
 
 export interface WorkerEnv extends CalcSecretEnv {
   LOCK_STATE_DB?: D1DatabaseLike;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 }
+
+const STATIC_ICON_PATHS = new Set([
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+]);
 
 export async function handleCalculatorRequest(
   request: Request,
@@ -85,6 +93,10 @@ export async function handleCalculatorRequest(
         'Content-Type': 'image/svg+xml; charset=utf-8',
       },
     });
+  }
+
+  if (STATIC_ICON_PATHS.has(url.pathname) && env.ASSETS) {
+    return env.ASSETS.fetch(request);
   }
 
   if (url.pathname === '/sw.js') {

@@ -10,10 +10,22 @@ export function buildCalculatorManifest(): string {
       theme_color: '#1c1e22',
       icons: [
         {
-          src: '/icon.svg',
-          sizes: 'any',
-          type: 'image/svg+xml',
-          purpose: 'any maskable',
+          src: '/icon-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+          purpose: 'any',
+        },
+        {
+          src: '/icon-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'any',
+        },
+        {
+          src: '/icon-maskable-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
         },
       ],
     },
@@ -57,8 +69,8 @@ export function buildCalculatorIconSvg(): string {
 }
 
 export function buildCalculatorServiceWorker(): string {
-  return `const CACHE_NAME = 'quickcalc-static-v2';
-const PRECACHE_URLS = ['/', '/manifest.json', '/icon.svg'];
+  return `const CACHE_NAME = 'quickcalc-static-v3';
+const PRECACHE_URLS = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -136,7 +148,8 @@ export function buildCalculatorHtml(): string {
   <meta name="apple-mobile-web-app-title" content="Calculator" />
   <title>Calculator</title>
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <style>
     :root {
       color-scheme: light dark;
@@ -424,10 +437,121 @@ export function buildCalculatorHtml(): string {
       justify-content: flex-start;
       padding-left: clamp(26px, 8vw, 34px);
     }
+
+    .install-popup {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 20px;
+      background: var(--key-bg);
+      border: 1px solid var(--key-border);
+      box-shadow: inset 0 1px 0 var(--key-highlight), 0 16px 34px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+    }
+
+    .install-popup[hidden] {
+      display: none;
+    }
+
+    .install-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .install-meta img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+
+    .install-text {
+      min-width: 0;
+    }
+
+    .install-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .install-hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .install-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .install-btn {
+      appearance: none;
+      border: 1px solid var(--op-border);
+      background: var(--op-bg);
+      color: var(--op-text);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 var(--op-highlight);
+    }
+
+    .install-btn[hidden] {
+      display: none;
+    }
+
+    .install-close {
+      appearance: none;
+      border: 1px solid var(--pill-border);
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
   </style>
 </head>
 <body>
   <main class="calc-shell" aria-label="Calculator">
+    <aside id="installPopup" class="install-popup" hidden aria-label="Install Calculator">
+      <div class="install-meta">
+        <img src="/icon-192.png" alt="" width="34" height="34" />
+        <div class="install-text">
+          <div class="install-title">Calculator</div>
+          <div id="installHint" class="install-hint">Add to Home Screen</div>
+        </div>
+      </div>
+      <div class="install-actions">
+        <button type="button" id="installBtn" class="install-btn">Install</button>
+        <button type="button" id="installDismiss" class="install-close" aria-label="Dismiss">&times;</button>
+      </div>
+    </aside>
+
     <div class="topbar">
       <button type="button" id="themeToggle" class="glass-pill" data-action="theme" aria-label="Toggle appearance" title="Appearance">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -850,6 +974,68 @@ export function buildCalculatorHtml(): string {
 
       if ('serviceWorker' in navigator && navigator.serviceWorker) {
         navigator.serviceWorker.register('/sw.js').catch(function () {});
+      }
+
+      const installPopupEl = document.getElementById('installPopup');
+      const installHintEl = document.getElementById('installHint');
+      const installBtnEl = document.getElementById('installBtn');
+      const installDismissEl = document.getElementById('installDismiss');
+      let deferredInstallPrompt = null;
+
+      function isStandaloneMode() {
+        return (
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          (navigator && navigator.standalone === true)
+        );
+      }
+
+      function wasInstallDismissed() {
+        try { return sessionStorage.getItem('calc_install_dismissed') === '1'; } catch (_e) { return false; }
+      }
+
+      function hideInstallPopup() {
+        if (installPopupEl) installPopupEl.hidden = true;
+      }
+
+      if (installPopupEl && !isStandaloneMode() && !wasInstallDismissed()) {
+        window.addEventListener('beforeinstallprompt', function (event) {
+          if (event && event.preventDefault) event.preventDefault();
+          deferredInstallPrompt = event;
+          if (installHintEl) installHintEl.textContent = 'Add to Home Screen';
+          if (installBtnEl) installBtnEl.hidden = false;
+          installPopupEl.hidden = false;
+        });
+
+        window.addEventListener('appinstalled', function () {
+          deferredInstallPrompt = null;
+          hideInstallPopup();
+        });
+
+        const ua = (navigator && navigator.userAgent) ? navigator.userAgent : '';
+        if (/iPad|iPhone|iPod/.test(ua)) {
+          if (installHintEl) installHintEl.textContent = 'Tap Share, then Add to Home Screen';
+          if (installBtnEl) installBtnEl.hidden = true;
+          installPopupEl.hidden = false;
+        }
+      }
+
+      if (installBtnEl && installBtnEl.addEventListener) {
+        installBtnEl.addEventListener('click', async function () {
+          if (!deferredInstallPrompt) return;
+          try {
+            await deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') hideInstallPopup();
+          } catch (_e) {}
+          deferredInstallPrompt = null;
+        });
+      }
+
+      if (installDismissEl && installDismissEl.addEventListener) {
+        installDismissEl.addEventListener('click', function () {
+          hideInstallPopup();
+          try { sessionStorage.setItem('calc_install_dismissed', '1'); } catch (_e) {}
+        });
       }
 
       initTheme();
