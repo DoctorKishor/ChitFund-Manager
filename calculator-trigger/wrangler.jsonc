@@ -7,7 +7,7 @@
     {
       "binding": "LOCK_STATE_DB",
       "database_name": "lock-state-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "ef12433e-e95a-459e-bb5e-d2c5206df576"
     }
   ]
 }
