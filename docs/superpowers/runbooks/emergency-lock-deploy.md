@@ -51,7 +51,7 @@ Both apps **must** connect to the exact same `lock-state-db` database using the 
 
 > **Important:** If `LOCK_STATE_DB` is missing or still has `REPLACE_WITH_D1_DATABASE_ID`, the site **fails closed** and returns **404 Not Found** as a safety measure.
 
-### 2A. Connect `calculator-trigger` (`quickcalc-utility`)
+### 2A. Connect `calculator-trigger` (`c`)
 
 1. Open `calculator-trigger/wrangler.jsonc`.
 2. Replace `REPLACE_WITH_D1_DATABASE_ID` with the `database_id` you copied in Step 1:
@@ -108,9 +108,9 @@ npx wrangler deploy
 ```
 
 Note the live URL printed at the end, for example:
-`https://quickcalc-utility.<your-subdomain>.workers.dev`
+`https://c.<your-subdomain>.workers.dev`
 
-*(Deploying once first ensures the `quickcalc-utility` Worker exists before uploading secrets.)*
+*(Deploying once first ensures the `c` Worker exists before uploading secrets.)*
 
 ### 3B. Generate the Salt and Hashes
 
@@ -127,7 +127,7 @@ Open a terminal in the **project root** (or run from `calculator-trigger` using 
 
 The script prints 3 lines (`CODE_SALT`, `LOCK_CODE_HASH`, `UNLOCK_CODE_HASH`) in memory only—nothing is written to disk. Keep that terminal window open so you can copy-paste each value in the next step.
 
-### 3C. Upload the 3 Secrets to `quickcalc-utility`
+### 3C. Upload the 3 Secrets to `c`
 
 Run these 3 commands from inside `calculator-trigger/`:
 
@@ -166,7 +166,7 @@ Perform this drill right after deploying so you know everything works before an 
 
 ### 5A. Verify Normal Operation
 1. Open `https://chitfund-manager.pages.dev` — confirm the app loads normally (`Finance`).
-2. Open your Calculator URL (`https://quickcalc-utility.<your-subdomain>.workers.dev`).
+2. Open your Calculator URL (`https://c.<your-subdomain>.workers.dev`).
 3. Test normal math (for example `12 + 34 =`) — confirm it displays `46` like an ordinary calculator.
 
 ### 5B. Test Emergency Lock
@@ -197,10 +197,10 @@ Perform this drill right after deploying so you know everything works before an 
 3. **iPhone (Safari):** Tap the **Share** button → **Add to Home Screen**.
 4. Confirm the home-screen icon says **`Finance`** (no chit-fund branding, no offline cache).
 
-> **CRITICAL:** **NEVER** install `"Calculator"` (`quickcalc-utility`) on staff phones, and **NEVER** share the Calculator URL or PINs with staff.
+> **CRITICAL:** **NEVER** install `"Calculator"` (`c`) on staff phones, and **NEVER** share the Calculator URL or PINs with staff.
 
 ### Trusted Organizer / Backup Devices ONLY — Install `"Calculator"`
-1. Only on your personal trusted phone(s) or backup device, open `https://quickcalc-utility.<your-subdomain>.workers.dev`.
+1. Only on your personal trusted phone(s) or backup device, open `https://c.<your-subdomain>.workers.dev`.
 2. **Android (Chrome):** Tap `⋮` → **Install app** / **Add to Home screen**.
 3. **iPhone (Safari):** Tap **Share** → **Add to Home Screen**.
 4. Confirm it installs cleanly as **`Calculator`**. Keep your Emergency Lock PIN and Unlock PIN memorized or inside a locked password manager.
