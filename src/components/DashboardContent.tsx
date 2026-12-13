@@ -31,6 +31,17 @@ import { triggerHapticFeedback } from '../utils/haptics';
 import { computeNextAuctionDateTime, formatTime12h, getFirstSundayOnOrAfterDay, shouldAutoAdvanceCycle } from '../utils/auctionSchedule';
 import { generateReceiptNumber } from '@/utils/receiptNumber';
 import {
+  buildReminderAuditDescription,
+  formatReminderElapsed,
+  getReminderTrackingKey,
+  incrementReminderEntry,
+  mergeReminderHistory,
+  parseReminderAuditRows,
+  REMINDER_AUDIT_PREFIX,
+  REMINDER_AUDIT_TABLE,
+  ReminderHistoryMap,
+} from '@/utils/reminderTracking';
+import {
   DollarSign,
   Users,
   Briefcase,
@@ -1717,6 +1728,108 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
   const [remindPhoneInputs, setRemindPhoneInputs] = useState<{ [memberId: string]: string }>({});
   const [savingMemberPhoneId, setSavingMemberPhoneId] = useState<string | null>(null);
   const [remindCopied, setRemindCopied] = useState<boolean>(false);
+  const [reminderHistoryMap, setReminderHistoryMap] = useState<ReminderHistoryMap>({});
+  const [reminderNowMs, setReminderNowMs] = useState<number>(() => Date.now());
+
+  const REMINDER_STORAGE_KEY = 'cf_dues_reminders_v1';
+
+  // Hydrate instant local reminder history on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(REMINDER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setReminderHistoryMap(parsed);
+        }
+      }
+    } catch {
+      // Ignore corrupt storage
+    }
+  }, []);
+
+  // Sync cross-device reminder logs from Supabase & keep relative timestamps fresh across Overview + Modal
+  useEffect(() => {
+    if (!activeDashboardGroupId) return;
+
+    setReminderNowMs(Date.now());
+    const ticker = window.setInterval(() => {
+      setReminderNowMs(Date.now());
+    }, 30000);
+
+    let cancelled = false;
+    const syncRemoteReminders = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('security_audit_logs')
+          .select('action_description, timestamp')
+          .eq('target_table', REMINDER_AUDIT_TABLE)
+          .like('action_description', `${REMINDER_AUDIT_PREFIX}|${activeDashboardGroupId}|${selectedDashboardMonth}|%`)
+          .order('timestamp', { ascending: false })
+          .limit(300);
+
+        if (!error && data && !cancelled) {
+          const remoteMap = parseReminderAuditRows(data);
+          setReminderHistoryMap((prev) => {
+            const merged = mergeReminderHistory(prev, remoteMap);
+            try {
+              localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(merged));
+            } catch {
+              // Ignore storage quota issues
+            }
+            return merged;
+          });
+        }
+      } catch {
+        // Non-blocking sync fallback
+      }
+    };
+
+    syncRemoteReminders();
+    return () => {
+      cancelled = true;
+      window.clearInterval(ticker);
+    };
+  }, [showRemindModal, activeDashboardGroupId, selectedDashboardMonth]);
+
+  const recordDuesReminderSent = useCallback((
+    member: any,
+    dueAmount: number,
+    group: any,
+    monthNum: number
+  ) => {
+    const groupId = group?.id || activeDashboardGroupId;
+    if (!groupId || !member?.id) return;
+
+    const nowIso = new Date().toISOString();
+    setReminderNowMs(Date.now());
+    const trackKey = getReminderTrackingKey(groupId, monthNum, member.id);
+
+    setReminderHistoryMap((prev) => {
+      const next = incrementReminderEntry(prev, trackKey, nowIso);
+      try {
+        localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+
+    logAuditEvent({
+      actionDescription: buildReminderAuditDescription({
+        groupId,
+        groupName: group?.name || 'Chit Group',
+        monthNum,
+        memberId: member.id,
+        memberName: member.name || 'Member',
+        ticketNumber: member.ticket ?? 1,
+        dueAmount,
+      }),
+      targetTable: REMINDER_AUDIT_TABLE,
+      adminId: profile?.id || null,
+    });
+  }, [activeDashboardGroupId, profile?.id]);
 
   // ── Hierarchical Back Navigation Handlers ──
   // Priority 100: Topmost Modals in Overview / Dashboard
@@ -1858,6 +1971,7 @@ export default function DashboardContent({ activeTab, setActiveTab }: DashboardC
       );
 
       const url = generateMemberReminderWhatsAppUrl(member, dueAmount, group, monthNum, cleanDigits);
+      recordDuesReminderSent(member, dueAmount, group, monthNum);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err: any) {
       alert(`Failed to save phone number: ${err.message}`);
@@ -4694,6 +4808,9 @@ Thank you for your prompt payment! 🙏`;
                             (currentMonthAuction.winning_bidder_id && (member.profileId === currentMonthAuction.winning_bidder_id || member.id === currentMonthAuction.winning_bidder_id)) ||
                             (currentMonthAuction.winner_name && member.name.toLowerCase() === currentMonthAuction.winner_name.toLowerCase())
                           );
+                          const sentEntry = activeGroup?.id
+                            ? reminderHistoryMap[getReminderTrackingKey(activeGroup.id, selectedDashboardMonth, member.id)]
+                            : undefined;
 
                           return (
                             <div
@@ -4777,24 +4894,25 @@ Thank you for your prompt payment! 🙏`;
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
-                                {canBroadcastReminders && member.status !== 'paid' && (
+                                {canBroadcastReminders && member.status !== 'paid' && !sentEntry && (
                                   <button
                                     type="button"
                                     data-action="communication:due_alerts"
                                     onClick={() => {
                                       triggerHapticFeedback('light');
-                                      const msg = encodeURIComponent(
-                                        `*CHIT INSTALLMENT DUE REMINDER* 🔔\n` +
-                                        `Group: ${activeGroup?.name}\n` +
-                                        `Month: Month ${selectedDashboardMonth} (${getDashboardMonthLabel(activeGroup, selectedDashboardMonth)})\n` +
-                                        `Ticket: #${member.ticket}\n` +
-                                        `Subscriber: ${member.name}\n` +
-                                        `Pending Due: ${formatCurrency(member.remaining)}\n\n` +
-                                        `Kindly clear your installment due for this month. Thank you! 🙏`
+                                      const url = generateMemberReminderWhatsAppUrl(
+                                        member,
+                                        member.remaining,
+                                        activeGroup,
+                                        selectedDashboardMonth
                                       );
-                                      const cleanPhone = normalizePhone(member.phone);
-                                      const url = cleanPhone ? `https://wa.me/91${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
-                                      window.open(url, '_blank');
+                                      recordDuesReminderSent(
+                                        member,
+                                        member.remaining,
+                                        activeGroup,
+                                        selectedDashboardMonth
+                                      );
+                                      window.open(url, '_blank', 'noopener,noreferrer');
                                     }}
                                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                                     title={`Remind ${member.name} via WhatsApp`}
@@ -4998,7 +5116,7 @@ Thank you for your prompt payment! 🙏`;
                       <button
                         type="button"
                         onClick={() => {
-                          setRemindModalTab('group');
+                          setRemindModalTab('individual');
                           setShowRemindModal(true);
                         }}
                         className="mt-4 w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
@@ -5408,7 +5526,7 @@ Thank you for your prompt payment! 🙏`;
                       <button
                         type="button"
                         onClick={() => {
-                          setRemindModalTab('group');
+                          setRemindModalTab('individual');
                           setShowRemindModal(true);
                         }}
                         className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex items-center space-x-1 transition-colors cursor-pointer"
@@ -5474,6 +5592,9 @@ Thank you for your prompt payment! 🙏`;
                           const isPartial = member.status === 'partial';
                           const isUnpaid = member.status === 'unpaid';
                           const avatarLetter = (member.name || 'M').charAt(0).toUpperCase();
+                          const sentEntry = activeGroup?.id
+                            ? reminderHistoryMap[getReminderTrackingKey(activeGroup.id, selectedDashboardMonth, member.id)]
+                            : undefined;
 
                           return (
                             <div
@@ -5508,7 +5629,7 @@ Thank you for your prompt payment! 🙏`;
                                         </span>
                                       )}
                                     </div>
-                                    <div className="flex items-center space-x-2 mt-1 flex-wrap">
+                                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                       {isPaid ? (
                                         <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
                                           PAID
@@ -5535,24 +5656,25 @@ Thank you for your prompt payment! 🙏`;
                                 </div>
 
                                 <div className="flex items-center space-x-1.5 shrink-0">
-                                  {canBroadcastReminders && !isPaid && (
+                                  {canBroadcastReminders && !isPaid && !sentEntry && (
                                     <button
                                       type="button"
                                       data-action="communication:due_alerts"
                                       onClick={() => {
                                         triggerHapticFeedback('light');
-                                        const msg = encodeURIComponent(
-                                          `*CHIT INSTALLMENT DUE REMINDER* 🔔\n` +
-                                          `Group: ${activeGroup?.name}\n` +
-                                          `Month: Month ${selectedDashboardMonth} (${getDashboardMonthLabel(activeGroup, selectedDashboardMonth)})\n` +
-                                          `Ticket: #${member.ticket}\n` +
-                                          `Subscriber: ${member.name}\n` +
-                                          `Pending Due: ${formatCurrency(member.remaining)}\n\n` +
-                                          `Kindly clear your installment due for this month. Thank you! 🙏`
+                                        const url = generateMemberReminderWhatsAppUrl(
+                                          member,
+                                          member.remaining,
+                                          activeGroup,
+                                          selectedDashboardMonth
                                         );
-                                        const cleanPhone = normalizePhone(member.phone);
-                                        const url = cleanPhone ? `https://wa.me/91${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
-                                        window.open(url, '_blank');
+                                        recordDuesReminderSent(
+                                          member,
+                                          member.remaining,
+                                          activeGroup,
+                                          selectedDashboardMonth
+                                        );
+                                        window.open(url, '_blank', 'noopener,noreferrer');
                                       }}
                                       className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                                       title="Send Reminder"
@@ -10388,6 +10510,9 @@ Thank you for your prompt payment! 🙏`;
           .filter(m => m.remaining > 0);
 
         const groupBroadcastMsg = generateGroupBroadcastText(pendingMembersList, activeGroup, selectedDashboardMonth);
+        const remindedCount = activeGroup?.id
+          ? pendingMembersList.filter((m) => !!reminderHistoryMap[getReminderTrackingKey(activeGroup.id, selectedDashboardMonth, m.id)]).length
+          : 0;
 
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in overflow-y-auto no-scrollbar">
@@ -10398,13 +10523,18 @@ Thank you for your prompt payment! 🙏`;
               {/* Header */}
               <div className="flex justify-between items-start">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
                       Dues Reminder
                     </h3>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
                       {pendingMembersList.length} Pending
                     </span>
+                    {remindedCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
+                        {remindedCount}/{pendingMembersList.length} Sent
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {activeGroup?.name || 'Chit Group'} · Cycle Month {selectedDashboardMonth}
@@ -10467,14 +10597,21 @@ Thank you for your prompt payment! 🙏`;
                     pendingMembersList.map((member) => {
                       const hasPhone = !!(member.phone && member.phone.trim().length >= 10);
                       const currentInputPhone = remindPhoneInputs[member.id] !== undefined ? remindPhoneInputs[member.id] : (member.phone || '');
+                      const sentEntry = activeGroup?.id
+                        ? reminderHistoryMap[getReminderTrackingKey(activeGroup.id, selectedDashboardMonth, member.id)]
+                        : undefined;
 
                       return (
                         <div
                           key={member.id}
-                          className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 space-y-2.5 transition-all shadow-2xs"
+                          className={`border rounded-2xl p-3 sm:p-3.5 space-y-2.5 transition-all shadow-2xs ${
+                            sentEntry
+                              ? 'bg-emerald-50/30 hover:bg-emerald-50/50 border-emerald-200/80'
+                              : 'bg-slate-50/70 hover:bg-slate-50 border-slate-200/80'
+                          }`}
                         >
-                          {/* Member Title & Pending Amount */}
-                          <div className="flex items-center justify-between">
+                          {/* Member Title, Pending Amount & Sent Elapsed Badge */}
+                          <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
@@ -10484,9 +10621,23 @@ Thank you for your prompt payment! 🙏`;
                                   #{member.ticket}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                Pending: <strong className="text-amber-700 font-extrabold font-mono">{formatCurrency(member.remaining)}</strong>
-                              </p>
+                              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                                <p className="text-xs text-slate-500">
+                                  Pending: <strong className="text-amber-700 font-extrabold font-mono">{formatCurrency(member.remaining)}</strong>
+                                </p>
+                                {sentEntry && (
+                                  <span
+                                    title={`Reminder sent ${sentEntry.count} time${sentEntry.count === 1 ? '' : 's'} (last: ${new Date(sentEntry.lastSentAt).toLocaleString('en-IN')})`}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  >
+                                    <CheckCheck size={12} className="shrink-0" />
+                                    <span>
+                                      Sent {formatReminderElapsed(sentEntry.lastSentAt, reminderNowMs)}
+                                      {sentEntry.count > 1 ? ` · ${sentEntry.count}x` : ''}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
@@ -10517,10 +10668,15 @@ Thank you for your prompt payment! 🙏`;
                                 href={generateMemberReminderWhatsAppUrl(member, member.remaining, activeGroup, selectedDashboardMonth)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 sm:px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 active:scale-95 shrink-0 cursor-pointer"
+                                onClick={() => recordDuesReminderSent(member, member.remaining, activeGroup, selectedDashboardMonth)}
+                                className={`font-bold text-xs px-3.5 sm:px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 active:scale-95 shrink-0 cursor-pointer ${
+                                  sentEntry
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }`}
                               >
-                                <Send size={13} />
-                                <span>Send</span>
+                                {sentEntry ? <CheckCircle2 size={13} /> : <Send size={13} />}
+                                <span>{sentEntry ? 'Resend' : 'Send'}</span>
                               </a>
                             ) : (
                               <button
@@ -10534,7 +10690,7 @@ Thank you for your prompt payment! 🙏`;
                                 ) : (
                                   <Check size={13} />
                                 )}
-                                <span>Save &amp; Send</span>
+                                <span>{sentEntry ? 'Save & Resend' : 'Save & Send'}</span>
                               </button>
                             )}
                           </div>

@@ -267,7 +267,8 @@ export default function PaymentChecklistPrintModal({ group, onClose }: PaymentCh
             .select('*')
             .eq('group_id', group.id)
             .eq('type', 'collection')
-            .eq('status', 'completed'),
+            .eq('status', 'completed')
+            .order('created_at', { ascending: false }),
           supabase
             .from('auction_logs')
             .select('month, is_laaba_seetu')
@@ -289,83 +290,167 @@ export default function PaymentChecklistPrintModal({ group, onClose }: PaymentCh
 
   // Build rows for all tickets 1..totalMembers
   const checklistRows: MemberRow[] = useMemo(() => {
-    const rows: MemberRow[] = [];
+    const poolVal = Number(group.kaiIruppuPool || group.kai_iruppu_pool || 0);
 
-    for (let t = 1; t <= totalMembers; t++) {
+    // Precompute base rows for all tickets 1..totalMembers
+    const baseEntries = Array.from({ length: totalMembers }, (_, idx) => {
+      const t = idx + 1;
       const memRow = members.find(m => m.ticket_number === t);
       const prof = Array.isArray(memRow?.profiles) ? memRow?.profiles[0] : memRow?.profiles;
       const rawName = memRow?.alias_name || prof?.full_name || (memRow?.profile_id ? `MEMBER #${t}` : `TICKET #${t}`);
       const upperName = rawName.toUpperCase();
-      
       const memberBaseDue = memRow?.custom_installment ? Number(memRow.custom_installment) : baseMonthlyInstallment;
 
       // Sum expected due across all selected months (accounting for Laaba Seetu = ₹0)
       let totalDue = 0;
       activeMonthsList.forEach(mNum => {
         const monthAuction = (auctions || []).find((a: any) => Number(a.month) === mNum);
-        const poolVal = Number(group.kaiIruppuPool || group.kai_iruppu_pool || 0);
         const isLaaba = !!monthAuction?.is_laaba_seetu || (mNum === currentGroupMonth && mNum > 0 && poolVal >= Number(group.totalValue || group.total_value || 200000));
         if (!isLaaba) {
           totalDue += memberBaseDue;
         }
       });
 
+      return {
+        ticket: t,
+        memRow,
+        prof,
+        upperName,
+        totalDue,
+        paidAmount: 0,
+        latestPaidTs: 0,
+      };
+    });
+
+    if (prefillPayments) {
+      // Filter transactions belonging to any of the active months
+      const activeMonthTxs = transactions.filter(tx => {
+        if (tx.cycle_month !== null && tx.cycle_month !== undefined) {
+          return activeMonthsList.includes(Number(tx.cycle_month));
+        }
+        if (!tx.notes) return false;
+        return activeMonthsList.some(mNum =>
+          new RegExp(`\\bMonth\\s*[:#-]?\\s*${mNum}\\b|\\bM${mNum}\\b`, 'i').test(tx.notes)
+        );
+      });
+
+      const unallocatedByProfile = new Map<string, any[]>();
+
+      activeMonthTxs.forEach(tx => {
+        const amt = Number(tx.amount || 0);
+        if (amt <= 0) return;
+        const txTs = tx.created_at ? new Date(tx.created_at).getTime() : 0;
+
+        // 1. Strict match when transaction is tagged with a specific ticket (group_member_id)
+        if (tx.group_member_id) {
+          const targetEntry = baseEntries.find(e => e.memRow?.id === tx.group_member_id);
+          if (targetEntry) {
+            targetEntry.paidAmount += amt;
+            if (!isNaN(txTs) && txTs > targetEntry.latestPaidTs) {
+              targetEntry.latestPaidTs = txTs;
+            }
+          }
+          return;
+        }
+
+        // 2. Fallback for untagged transactions: check explicit "Ticket #N" in notes
+        if (tx.notes) {
+          const ticketMatch = tx.notes.match(/\bTicket\s*#(\d+)\b/i);
+          if (ticketMatch) {
+            const ticketNum = parseInt(ticketMatch[1], 10);
+            const targetEntry = baseEntries.find(
+              e => e.ticket === ticketNum && (!tx.profile_id || !e.memRow?.profile_id || e.memRow.profile_id === tx.profile_id)
+            );
+            if (targetEntry) {
+              targetEntry.paidAmount += amt;
+              if (!isNaN(txTs) && txTs > targetEntry.latestPaidTs) {
+                targetEntry.latestPaidTs = txTs;
+              }
+              return;
+            }
+          }
+        }
+
+        // 3. Otherwise queue into profile pool so multi-ticket subscribers are allocated without double-counting
+        if (tx.profile_id) {
+          const list = unallocatedByProfile.get(tx.profile_id) || [];
+          list.push(tx);
+          unallocatedByProfile.set(tx.profile_id, list);
+        }
+      });
+
+      // Distribute untagged profile-level lump-sum payments sequentially across that subscriber's tickets
+      unallocatedByProfile.forEach((profileTxs, profileId) => {
+        const subscriberEntries = baseEntries.filter(e => e.memRow?.profile_id === profileId);
+        if (subscriberEntries.length === 0) return;
+
+        const chronologicalTxs = [...profileTxs].sort((a, b) => {
+          const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+          return ta - tb;
+        });
+
+        chronologicalTxs.forEach(tx => {
+          let remainingAmt = Number(tx.amount || 0);
+          const txTs = tx.created_at ? new Date(tx.created_at).getTime() : 0;
+
+          for (const entry of subscriberEntries) {
+            if (remainingAmt <= 0) break;
+            const owed = Math.max(0, entry.totalDue - entry.paidAmount);
+            if (owed <= 0) continue;
+
+            const applied = Math.min(remainingAmt, owed);
+            entry.paidAmount += applied;
+            remainingAmt -= applied;
+            if (!isNaN(txTs) && txTs > entry.latestPaidTs) {
+              entry.latestPaidTs = txTs;
+            }
+          }
+
+          // If true overpayment remains beyond all tickets' dues, attach surplus only to the first ticket
+          if (remainingAmt > 0) {
+            subscriberEntries[0].paidAmount += remainingAmt;
+            if (!isNaN(txTs) && txTs > subscriberEntries[0].latestPaidTs) {
+              subscriberEntries[0].latestPaidTs = txTs;
+            }
+          }
+        });
+      });
+    }
+
+    return baseEntries.map(entry => {
       let paidDate = '';
       let paidAmount: number | undefined = undefined;
       let balanceAmount: number | undefined = undefined;
       let isPaid = false;
 
-      if (prefillPayments && memRow) {
-        // Match transactions belonging to any of the active months
-        const memberTxs = transactions.filter(tx => {
-          const isThisMember = tx.group_member_id === memRow.id || (memRow.profile_id && tx.profile_id === memRow.profile_id);
-          if (!isThisMember) return false;
-
-          if (tx.cycle_month !== null && tx.cycle_month !== undefined) {
-            return activeMonthsList.includes(Number(tx.cycle_month));
+      if (prefillPayments && entry.memRow && entry.paidAmount > 0) {
+        if (entry.latestPaidTs > 0) {
+          const d = new Date(entry.latestPaidTs);
+          if (!isNaN(d.getTime())) {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            paidDate = `${dd}.${mm}.${yyyy}`;
           }
-          if (!tx.notes) return false;
-          return activeMonthsList.some(mNum => new RegExp(`\\bMonth\\s*[:#-]?\\s*${mNum}\\b|\\bM${mNum}\\b`, 'i').test(tx.notes));
-        });
-
-        const totalPaid = memberTxs.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
-
-        if (totalPaid > 0) {
-          const latestTx = memberTxs[0];
-          if (latestTx?.created_at) {
-            const d = new Date(latestTx.created_at);
-            if (!isNaN(d.getTime())) {
-              const dd = String(d.getDate()).padStart(2, '0');
-              const mm = String(d.getMonth() + 1).padStart(2, '0');
-              const yyyy = d.getFullYear();
-              paidDate = `${dd}.${mm}.${yyyy}`;
-            }
-          }
-          paidAmount = totalPaid;
-          balanceAmount = Math.max(0, totalDue - totalPaid);
-          isPaid = totalPaid >= totalDue;
-        } else {
-          paidDate = '';
-          paidAmount = undefined;
-          balanceAmount = undefined;
-          isPaid = false;
         }
+        paidAmount = entry.paidAmount;
+        balanceAmount = Math.max(0, entry.totalDue - entry.paidAmount);
+        isPaid = entry.paidAmount >= entry.totalDue;
       }
 
-      rows.push({
-        ticket: t,
-        profileId: memRow?.profile_id,
-        name: upperName,
-        phone: prof?.phone_number || '',
-        dueAmount: totalDue,
+      return {
+        ticket: entry.ticket,
+        profileId: entry.memRow?.profile_id,
+        name: entry.upperName,
+        phone: entry.prof?.phone_number || '',
+        dueAmount: entry.totalDue,
         paidDate,
         paidAmount,
         balanceAmount,
         isPaid,
-      });
-    }
-
-    return rows;
+      };
+    });
   }, [members, transactions, activeMonthsList, totalMembers, baseMonthlyInstallment, prefillPayments, auctions, group, currentGroupMonth]);
 
   const effectiveDuePerMember = useMemo(() => {

@@ -12,6 +12,12 @@ import UniversalRecordPaymentModal from './UniversalRecordPaymentModal';
 import { getPassbookScanUrl } from '@/utils/qrCodeGenerator';
 import { triggerHapticFeedback } from '@/utils/haptics';
 import { generateReceiptNumber } from '@/utils/receiptNumber';
+import { computeAuctionAnalytics } from '@/utils/auctionAnalytics';
+import {
+  computeGroupReliabilityMetrics,
+  isCompletedTransaction,
+  MemberReliabilityResult,
+} from '@/utils/reportReliability';
 import { 
   ArrowLeft,
   CheckCircle2, 
@@ -1282,6 +1288,280 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
 
   const cleanPhone = (memberProfile?.phone_number || '').replace(/\D/g, '');
   const firstTicket = memberEnrollments[0]?.ticket_number ?? 1;
+
+  const memberAuctionProfile = useMemo(() => {
+    if (memberEnrollments.length === 0) return null;
+    const normalizedMembers = memberEnrollments.map((e: any) => ({
+      ...e,
+      profiles: memberProfile || e.profiles || null,
+    }));
+
+    const completedTxs = memberTransactions.filter(isCompletedTransaction);
+    const reliabilityByMemberId = new Map<string, MemberReliabilityResult>();
+    const enrolledGroupIds = Array.from(new Set(normalizedMembers.map((e: any) => e.group_id).filter(Boolean)));
+    enrolledGroupIds.forEach((gid) => {
+      const grp = allChitGroups.find((g: any) => g.id === gid) || normalizedMembers.find((e: any) => e.group_id === gid)?.chit_groups;
+      if (!grp) return;
+      const grpMembers = normalizedMembers.filter((e: any) => e.group_id === gid);
+      computeGroupReliabilityMetrics({
+        group: grp,
+        members: grpMembers,
+        transactions: completedTxs,
+        auctionLogs,
+      }).forEach((rel) => reliabilityByMemberId.set(rel.id, rel));
+    });
+
+    const res = computeAuctionAnalytics({
+      groups: allChitGroups,
+      members: normalizedMembers,
+      auctionLogs,
+      reliabilityByMemberId,
+    });
+    return res.members[0] || null;
+  }, [memberEnrollments, memberProfile, allChitGroups, auctionLogs, memberTransactions]);
+
+  const renderAuctionBehaviorCard = () => {
+    if (!memberAuctionProfile) return null;
+    const p = memberAuctionProfile;
+    const predBadgeClass =
+      p.predictionLabel === 'Likely'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : p.predictionLabel === 'Maybe'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : p.predictionLabel === 'Unlikely'
+        ? 'bg-rose-50 text-rose-800 border-rose-200'
+        : p.predictionLabel === 'Already Won'
+        ? 'bg-slate-100 text-slate-700 border-slate-200'
+        : 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    const charBadgeClass =
+      p.characterTag === 'Aggressive Contender'
+        ? 'bg-rose-50 text-rose-800 border-rose-200'
+        : p.characterTag === 'Sniper Bidder'
+        ? 'bg-purple-50 text-purple-800 border-purple-200'
+        : p.characterTag === 'Active Bidder'
+        ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+        : p.characterTag === 'Silent Observer'
+        ? 'bg-sky-50 text-sky-800 border-sky-200'
+        : p.characterTag === 'Rare Participant'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-slate-100 text-slate-700 border-slate-200';
+    const standingBadgeClass =
+      p.masterStanding === 'Core Supporter'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : p.masterStanding === 'Post-Win Risk' || p.masterStanding === 'Needs Follow-Up'
+        ? 'bg-rose-50 text-rose-800 border-rose-200'
+        : p.masterStanding === 'Watch Closely'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+    const urgencyBadgeClass =
+      p.potUrgencyLevel === 'High'
+        ? 'bg-rose-50 text-rose-800 border-rose-200'
+        : p.potUrgencyLevel === 'Moderate'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : p.potUrgencyLevel === 'Low'
+        ? 'bg-sky-50 text-sky-800 border-sky-200'
+        : 'bg-slate-100 text-slate-600 border-slate-200';
+    const postWinBadgeClass =
+      p.paymentHealth.postWinStatus === 'Disciplined Winner'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : p.paymentHealth.postWinStatus === 'Slight Delay After Win'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : p.paymentHealth.postWinStatus === 'Post-Win Default Risk'
+        ? 'bg-rose-50 text-rose-800 border-rose-200'
+        : p.paymentHealth.postWinStatus === 'Too Early'
+        ? 'bg-sky-50 text-sky-800 border-sky-200'
+        : 'bg-slate-100 text-slate-600 border-slate-200';
+    const payStatusClass =
+      p.paymentHealth.status === 'Reliable'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : p.paymentHealth.status === 'Watch'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-rose-50 text-rose-800 border-rose-200';
+
+    return (
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div>
+            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+              Master Member Intelligence (Auctions + Reserve Impact + Payments)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Combined behaviour across {p.ticketCount} {p.ticketCount === 1 ? 'ticket' : 'tickets'}
+            </p>
+          </div>
+          <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${standingBadgeClass}`}>
+            {p.masterStanding}
+          </span>
+        </div>
+
+        {/* Plain-English Overall Summary */}
+        <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+          {p.masterSummary}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+          {/* Box 1: Attendance, Next Auction & Pot Need */}
+          <div className="rounded-xl bg-indigo-50/60 border border-indigo-200/70 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
+                1. Attendance &amp; Need
+              </span>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${predBadgeClass}`}>
+                {p.predictionLabel === 'Already Won' || p.predictionLabel === 'New'
+                  ? p.predictionLabel
+                  : `${p.predictionLabel} (${p.predictionScore}%)`}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
+                <span className="text-[11px] text-slate-500 block">Attended</span>
+                <strong className="text-sm font-black text-slate-900">
+                  {p.attendedRounds} / {p.eligibleRounds}
+                </strong>
+                <span className="text-[11px] text-indigo-700 font-semibold block">
+                  {p.attendanceRatePct}% rounds
+                </span>
+              </div>
+              <div className="bg-white rounded-lg p-2.5 border border-indigo-100">
+                <span className="text-[11px] text-slate-500 block">Pot Urgency</span>
+                <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold border ${urgencyBadgeClass}`}>
+                  {p.potUrgencyLevel}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">{p.predictionReason}</p>
+            <p className="text-xs text-slate-600 leading-relaxed">{p.potUrgencySummary}</p>
+          </div>
+
+          {/* Box 2: Bidding Amounts, Character & Kai Iruppu Reserve Impact */}
+          <div className="rounded-xl bg-emerald-50/50 border border-emerald-200/80 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-900">
+                2. Bids &amp; Reserve Impact
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${charBadgeClass}`}>
+                {p.characterTag}
+              </span>
+            </div>
+            <div className="bg-white rounded-lg p-2.5 border border-emerald-200 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-emerald-800 uppercase">Kai Iruppu Driven</span>
+                <span className="text-[11px] font-extrabold text-emerald-700">{p.kaiIruppuImpactPct}% share</span>
+              </div>
+              <strong className="text-base font-black text-emerald-900 block">
+                +{formatCurrency(p.kaiIruppuImpactAmount)}
+              </strong>
+              <p className="text-[11px] text-slate-600 leading-snug">{p.kaiIruppuImpactSummary}</p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">Bids</span>
+                <strong className="text-sm font-black text-slate-900 block">{p.totalBidsPlaced}</strong>
+                <span className="text-[10px] text-amber-800 font-semibold">{p.avgBidsPerRound}/round</span>
+              </div>
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">Highest</span>
+                <strong className="text-xs font-black text-slate-900 block">
+                  {p.highestBidAmount > 0 ? formatCurrency(p.highestBidAmount) : '—'}
+                </strong>
+                <span className="text-[10px] text-amber-800 font-semibold">
+                  {p.highestBidPct > 0 ? `${p.highestBidPct}%` : '0%'}
+                </span>
+              </div>
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">Average</span>
+                <strong className="text-xs font-black text-slate-900 block">
+                  {p.avgBidAmount > 0 ? formatCurrency(p.avgBidAmount) : '—'}
+                </strong>
+                <span className="text-[10px] text-amber-800 font-semibold">
+                  {p.avgBidPct > 0 ? `${p.avgBidPct}%` : '0%'}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">{p.characterSummary}</p>
+          </div>
+
+          {/* Box 3: Payment Health & Post-Win Discipline */}
+          <div className="rounded-xl bg-slate-50/90 border border-slate-200/90 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                3. Payment &amp; Discipline
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${payStatusClass}`}>
+                {p.paymentHealth.status} ({p.paymentHealth.trustScore}/100)
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">On-Time</span>
+                <strong className="text-xs sm:text-sm font-black text-slate-900 block">
+                  {p.paymentHealth.onTimeCount}/{p.paymentHealth.evaluatedMonthsCount || 0}
+                </strong>
+              </div>
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">Avg Delay</span>
+                <strong className="text-xs sm:text-sm font-black text-slate-900 block">
+                  {p.paymentHealth.avgDelayDays}d
+                </strong>
+              </div>
+              <div className="bg-white rounded-lg p-2 border border-slate-200/70 text-center">
+                <span className="text-[11px] text-slate-500 block">Pending</span>
+                <strong className={`text-xs font-black block ${p.paymentHealth.totalPendingDue > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                  {formatCurrency(p.paymentHealth.totalPendingDue)}
+                </strong>
+              </div>
+            </div>
+            <div className="bg-white rounded-lg p-2.5 border border-slate-200/80 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Post-Win Discipline
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${postWinBadgeClass}`}>
+                  {p.paymentHealth.postWinStatus}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">{p.paymentHealth.postWinSummary}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+  const allTicketsLabel = memberEnrollments.length > 1
+    ? `Tickets ${memberEnrollments.map((e: any) => `#${e.ticket_number}`).join(', ')}`
+    : `Ticket #${firstTicket}`;
+
+  const resolveTransactionEnrollment = (tx: any) => {
+    if (!tx || memberEnrollments.length === 0) return null;
+
+    // 1. Exact match by group_member_id
+    if (tx.group_member_id) {
+      const byMemberId = memberEnrollments.find((e: any) => e.id === tx.group_member_id);
+      if (byMemberId) return byMemberId;
+    }
+
+    const targetGroupId = tx.group_id;
+
+    // 2. Fallback: match explicit "Ticket #N" in transaction notes
+    if (tx.notes) {
+      const ticketMatch = String(tx.notes).match(/\bTicket\s*#(\d+)\b/i);
+      if (ticketMatch) {
+        const ticketNum = parseInt(ticketMatch[1], 10);
+        const byNoteTicket = memberEnrollments.find(
+          (e: any) => (!targetGroupId || e.group_id === targetGroupId) && Number(e.ticket_number) === ticketNum
+        );
+        if (byNoteTicket) return byNoteTicket;
+      }
+    }
+
+    // 3. Fallback: match by group_id
+    if (targetGroupId) {
+      const byGroup = memberEnrollments.find((e: any) => e.group_id === targetGroupId);
+      if (byGroup) return byGroup;
+    }
+
+    return memberEnrollments[0] || null;
+  };
   const memberSince = memberProfile?.created_at 
     ? new Date(memberProfile.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
     : 'Aug 2026';
@@ -1314,7 +1594,7 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
           <div className="flex items-center gap-2">
             <span className="font-display font-bold text-slate-900 text-sm">{memberName}</span>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/60 font-bold">
-              Ticket #{firstTicket}
+              {allTicketsLabel}
             </span>
           </div>
         </div>
@@ -1984,7 +2264,9 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
                           const dateFormatted = txDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
                           const timeFormatted = txDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
                           const recId = `#REC-${tx.id ? tx.id.slice(0, 8).toUpperCase() : '2026'}`;
-                          const grp = allChitGroups.find((g: any) => g.id === tx.group_id);
+                          const txEnroll = resolveTransactionEnrollment(tx);
+                          const grp = allChitGroups.find((g: any) => g.id === (tx.group_id || txEnroll?.group_id));
+                          const txTicket = txEnroll?.ticket_number ?? firstTicket;
                           const isCollection = tx.type === 'collection';
 
                           return (
@@ -1995,7 +2277,9 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
                               </td>
                               <td className="px-4 py-3.5 font-medium text-slate-800">
                                 {grp?.name || 'Chit Pool'}
-                                <span className="block text-[10px] text-slate-400 font-mono">Ticket #{firstTicket}</span>
+                                <span className="block text-[10px] text-slate-400 font-mono">
+                                  Ticket #{txTicket}{txEnroll?.alias_name ? ` · ${txEnroll.alias_name}` : ''}
+                                </span>
                               </td>
                               <td className="px-4 py-3.5">
                                 <span className={`px-2 py-0.5 rounded-md border font-semibold text-[11px] ${
@@ -2057,6 +2341,9 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
                   </div>
                 </div>
               </div>
+
+              {/* 2.5. Auction Participation & Bidding Character */}
+              {renderAuctionBehaviorCard()}
 
               {/* 3. Prize Pot Disbursement & Auction History */}
               <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">
@@ -2502,6 +2789,9 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
             )}
           </div>
 
+          {/* 5.5. Auction Participation & Bidding Character (Mobile) */}
+          {renderAuctionBehaviorCard()}
+
           {/* 6. Historical Payment Ledger List (Itemized) */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -2531,21 +2821,28 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
                   const recCode = `#REC-${tx.id ? tx.id.slice(0, 4).toUpperCase() : '001'}`;
                   const isCash = !tx.wallet_type || tx.wallet_type === 'cash_in_hand';
                   const methodText = isCash ? 'Cash (Box #1)' : tx.wallet_type === 'kishor_bank' ? 'UPI / GPay' : 'Bank Transfer';
+                  const txEnroll = resolveTransactionEnrollment(tx);
+                  const grp = allChitGroups.find((g: any) => g.id === (tx.group_id || txEnroll?.group_id));
+                  const txTicket = txEnroll?.ticket_number ?? firstTicket;
+                  const isCollection = tx.type === 'collection';
 
                   return (
                     <div key={tx.id} className="pt-2 first:pt-0 flex items-center justify-between">
                       <div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono font-bold text-slate-900 text-xs">{recCode}</span>
                           <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200/60">
                             {tx.cycle_month !== null && tx.cycle_month !== undefined ? `M${tx.cycle_month}` : 'General'}
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/60">
+                            {grp?.name ? `${grp.name} · ` : ''}Ticket #{txTicket}
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-400 mt-0.5">{dateStr} · {methodText}</p>
                       </div>
                       <div className="text-right">
-                        <span className="font-extrabold text-emerald-600 text-sm block">
-                          +{formatCurrency(Number(tx.amount || 0))}
+                        <span className={`font-extrabold text-sm block ${isCollection ? 'text-emerald-600' : 'text-amber-600'}`}>
+                          {isCollection ? '+' : '-'}{formatCurrency(Number(tx.amount || 0))}
                         </span>
                         <button 
                           type="button"
@@ -2633,13 +2930,17 @@ _(Point any camera at your physical pocket book QR sticker to log in instantly)_
       {viewingReceiptTx && (() => {
         const txObj = viewingReceiptTx.transaction || viewingReceiptTx.tx || viewingReceiptTx;
         const targetGroupId = viewingReceiptTx?.group_id || viewingReceiptTx?.group?.id || viewingReceiptTx?.transaction?.group_id || viewingReceiptTx?.tx?.group_id;
-        const matchedEnrollment = memberEnrollments.find(e => e.group_id === targetGroupId) || memberEnrollments[0];
+        const matchedEnrollment = resolveTransactionEnrollment(txObj) || memberEnrollments.find(e => e.group_id === targetGroupId) || memberEnrollments[0];
         const rawGroup = matchedEnrollment?.chit_groups;
         const matchedGroup = Array.isArray(rawGroup) ? rawGroup[0] : rawGroup;
         const ticket = matchedEnrollment?.ticket_number ?? viewingReceiptTx.member?.ticket ?? 1;
         const txMonth = viewingReceiptTx.month ?? txObj?.cycle_month ?? matchedGroup?.current_month ?? 1;
 
-        const grpBreakdown = (groupDuesBreakdowns || []).find((b: any) => b?.groupId === targetGroupId || b?.groupId === matchedGroup?.id);
+        const grpBreakdown = (groupDuesBreakdowns || []).find((b: any) =>
+          matchedEnrollment?.id
+            ? b?.enrollmentId === matchedEnrollment.id
+            : (b?.groupId === targetGroupId || b?.groupId === matchedGroup?.id)
+        );
         let pastPendingDues = 0;
         const pastPendingMonths: number[] = [];
 

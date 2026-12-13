@@ -585,7 +585,7 @@ export default function LiveAuctionEngine() {
         if (savedActiveQuorum !== null) {
           setAttendingMemberIds(savedActiveQuorum);
         } else {
-          setAttendingMemberIds(eligibleIds);
+          setAttendingMemberIds([]);
         }
         if (eligibleIds.length > 0) {
           setSelectedContenderId(eligibleIds[0]);
@@ -599,7 +599,7 @@ export default function LiveAuctionEngine() {
           hasWonRegular: false,
         }));
         setMembers(fallbackMembers);
-        setAttendingMemberIds(fallbackMembers.map(m => m.id));
+        setAttendingMemberIds([]);
         setSelectedContenderId(fallbackMembers[0]?.id || null);
       }
 
@@ -1100,6 +1100,20 @@ export default function LiveAuctionEngine() {
       amount: amount,
       timestamp: timeStr
     };
+
+    // Auto-mark bidder as attending in Roll Call so active bidders are never omitted
+    if (!attendingMemberIds.includes(member.id)) {
+      setAttendingMemberIds(prev => {
+        if (prev.includes(member.id)) return prev;
+        const next = [...prev, member.id];
+        if (group?.id) {
+          try {
+            localStorage.setItem(`chit_auction_quorum_${group.id}_${group.currentMonth}`, JSON.stringify(next));
+          } catch {}
+        }
+        return next;
+      });
+    }
 
     setGroupBidsMap(prev => {
       const currentGroupBids = prev[selectedGroupId] || [];
@@ -4777,8 +4791,19 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                 {/* Contender Grid Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {displayedMembers.length === 0 ? (
-                    <div className="col-span-full py-8 text-center text-slate-500 text-xs bg-slate-50 border border-slate-200 rounded-xl">
-                      No attending contenders selected. Click &quot;Roll Call&quot; or toggle to view all members.
+                    <div className="col-span-full py-8 px-4 text-center text-slate-500 text-xs bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center gap-3">
+                      <span>No participants marked yet. Mark who is attending this auction or switch to All Members.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHapticFeedback('light');
+                          setShowRollCallModal(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Mark Participants</span>
+                      </button>
                     </div>
                   ) : (
                     displayedMembers.map((m) => {
@@ -5226,7 +5251,23 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              {displayedMembers.map((m) => {
+              {displayedMembers.length === 0 ? (
+                <div className="col-span-2 py-6 px-3 text-center text-slate-500 text-xs bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center gap-2.5">
+                  <span>No participants marked yet.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHapticFeedback('light');
+                      setShowRollCallModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Mark Participants</span>
+                  </button>
+                </div>
+              ) : (
+                displayedMembers.map((m) => {
                 const isWon = m.hasWonRegular;
                 const isCurrentTopBidder = winnerId === m.id;
                 const memberLastBid = bids.find(b => b.memberId === m.id)?.amount;
@@ -5367,7 +5408,8 @@ Conducted on: ${new Date(selectedHistoricalLog.createdAt).toLocaleDateString('en
                     )}
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </section>
 

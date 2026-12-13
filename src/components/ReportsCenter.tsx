@@ -45,15 +45,25 @@ import {
   RefreshCw,
   Receipt,
   ChevronDown,
+  Gavel,
 } from 'lucide-react';
 import SystemAuditLogViewer from './SystemAuditLogViewer';
 import ReceiptsVaultViewer from './ReceiptsVaultViewer';
+import AuctionAnalyticsPanel from './AuctionAnalyticsPanel';
 import { useBackHandler } from '@/context/BackNavigationContext';
 import { computeAuctionDateForCycle, calculatePaymentDelay } from '@/utils/auctionSchedule';
+import {
+  isCompletedTransaction,
+  allocateGroupCollectionsToTickets,
+  extractTxCycleMonth,
+  computeGroupReliabilityMetrics,
+  getCanonicalCycleDueDate,
+} from '@/utils/reportReliability';
 
 export type ReportSubtab = 
   | 'monthly' 
   | 'defaulters' 
+  | 'auctions'
   | 'overview' 
   | 'period' 
   | 'earnings' 
@@ -73,6 +83,7 @@ interface SubtabConfig {
 const REPORT_SUBTABS: SubtabConfig[] = [
   { id: 'monthly', label: 'Collections & Statements', icon: TrendingUp, description: 'Monthly collection ledger, expected dues, scheme financials & statements' },
   { id: 'defaulters', label: 'Defaulters & Reliability', icon: AlertTriangle, description: 'Overdue arrears, auction delay tracking, trust scores & recovery' },
+  { id: 'auctions', label: 'Auction Analytics', icon: Gavel, description: 'Member auction participation, next-round turnout prediction & bidding character' },
   { id: 'receipts', label: 'Receipts Vault', icon: Receipt, description: 'Search, audit, verify & re-issue all subscriber payment receipts' },
   { id: 'system_log', label: 'System Logs', icon: ShieldCheck, description: 'Live immutable system audit trail, security events & administrative history' },
 ];
@@ -151,6 +162,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
   const [chitGroups, setChitGroups] = useState<any[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState<number>(0);
+  const lastSyncedGroupIdRef = useRef<string>('');
   const [groupMembers, setGroupMembers] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [auctionLogs, setAuctionLogs] = useState<any[]>([]);
@@ -276,11 +288,6 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
           if (prev && groups.some(g => g.id === prev)) return prev;
           return groups[0].id;
         });
-        setSelectedMonth(prev => {
-          if (prev !== undefined && prev !== null) return prev;
-          const currM = groups[0].current_month !== undefined ? Number(groups[0].current_month) : 0;
-          return Math.max(0, currM);
-        });
       } else {
         setChitGroups([]);
         setSelectedGroupId('');
@@ -327,10 +334,10 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       }
 
       if (txs) {
-        setTransactions(txs);
+        setTransactions(txs.filter(isCompletedTransaction));
       }
 
-      // 4. Fetch auction logs
+      // 4. Fetch auction logs (including bid_stream for participation & bidder character analytics)
       const { data: auctions } = await supabase
         .from('auction_logs')
         .select(`
@@ -338,8 +345,11 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
           group_id,
           month,
           winning_bidder_id,
+          winning_member_id,
           winning_discount,
           is_laaba_seetu,
+          bid_stream,
+          created_at,
           profiles:winning_bidder_id (
             id,
             full_name
@@ -414,6 +424,16 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       );
     });
   }, [systemAuditLogs, auditTableFilter, auditSearchQuery]);
+
+  // Default / sync selectedMonth to the active group's current_month when group changes
+  useEffect(() => {
+    const targetGroupForSync = chitGroups.find(g => g.id === selectedGroupId);
+    if (targetGroupForSync && lastSyncedGroupIdRef.current !== targetGroupForSync.id) {
+      lastSyncedGroupIdRef.current = targetGroupForSync.id;
+      const currM = targetGroupForSync.current_month !== undefined ? Number(targetGroupForSync.current_month) : 0;
+      setSelectedMonth(Math.max(0, currM));
+    }
+  }, [chitGroups, selectedGroupId]);
 
   const auditStats = useMemo(() => {
     const total = systemAuditLogs.length;
@@ -507,8 +527,14 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       : (selectedMonth > 0 && Number(selectedMonth) === Number(selectedGroup.current_month) && (selectedGroup.kai_iruppu_pool || 0) >= totalVal);
     const groupEnrollments = groupMembers.filter(m => m.group_id === selectedGroup.id);
 
-    // Group transactions for this specific group
-    const groupTxs = transactions.filter(t => t.group_id === selectedGroup.id && t.type === 'collection');
+    // Group completed collection transactions for this specific group
+    const groupTxs = transactions.filter(t => t.group_id === selectedGroup.id && t.type === 'collection' && isCompletedTransaction(t));
+    const allocatedByMember = allocateGroupCollectionsToTickets({
+      members: groupEnrollments,
+      transactions: groupTxs,
+      baseInstallment: baseInst,
+      groupId: selectedGroup.id,
+    });
 
     const getMonthDueForMember = (m: number, customInst: number | null) => {
       const inst = customInst !== null && customInst !== undefined ? Number(customInst) : baseInst;
@@ -531,9 +557,8 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       const memberPhone = prof?.phone_number || '';
       const dueAmount = getMonthDueForMember(selectedMonth, gm.custom_installment);
 
-      // Total payments logged for this member across this group (with multi-ticket separation)
-      const memberPaid = groupTxs
-        .filter(t => t.group_member_id ? t.group_member_id === gm.id : (t.profile_id && t.profile_id === gm.profile_id))
+      // Total payments allocated strictly to this ticket without double-counting multi-ticket untagged payments
+      const memberPaid = (allocatedByMember.get(gm.id) || [])
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
       // Expected dues cycle-by-cycle up to selectedMonth (accounting for ₹0 Laaba Seetu months)
@@ -655,40 +680,80 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       };
     }
 
-    // Determine canonical auction date for this specific month cycle
+    // Determine canonical due/auction date for this specific month cycle
     const currentCycleAuction = auctionLogs.find(a => a.group_id === selectedGroup.id && Number(a.month) === selectedMonth);
-    const selectedCycleAuctionDate = currentCycleAuction?.created_at
+    const selectedCycleAuctionDate = selectedMonth > 0 && currentCycleAuction?.created_at
       ? new Date(currentCycleAuction.created_at)
-      : computeAuctionDateForCycle(selectedGroup, selectedMonth);
+      : getCanonicalCycleDueDate(selectedGroup, selectedMonth);
 
     const today = new Date();
-    const daysPastAuction = Math.max(0, Math.round((today.getTime() - selectedCycleAuctionDate.getTime()) / (1000 * 60 * 60 * 24)));
+    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const daysPastAuction = Math.max(0, Math.round((todayMidnight - new Date(selectedCycleAuctionDate.getFullYear(), selectedCycleAuctionDate.getMonth(), selectedCycleAuctionDate.getDate()).getTime()) / (1000 * 60 * 60 * 24)));
+
+    const totalVal = Number(selectedGroup.total_value) || 0;
+    const duration = Number(selectedGroup.duration_months) || 1;
+    const baseInst = duration > 0 ? Math.round(totalVal / duration) : 0;
+    const defGroupMembers = groupMembers.filter(gm => gm.group_id === selectedGroup.id);
+    const defAllocatedByMember = allocateGroupCollectionsToTickets({
+      members: defGroupMembers,
+      transactions: transactions.filter(t => t.group_id === selectedGroup.id && t.type === 'collection' && isCompletedTransaction(t)),
+      baseInstallment: baseInst,
+      groupId: selectedGroup.id,
+    });
 
     // Sort outstanding members: prioritize chronic delay past auction date, then cumulative owed
     const rows = [...monthlyStats.outstandingRows]
       .map((m) => {
-        const standardInst = m.standardInstallment || m.dueAmount || 1;
-        const monthsOverdue = Math.max(1, Math.ceil(m.totalOwed / standardInst));
-        
-        // Compute overdue starting month
+        const standardInst = m.standardInstallment || baseInst || 1;
+        const memberTxs = defAllocatedByMember.get(m.id) || [];
+        let untaggedRem = memberTxs.filter(t => extractTxCycleMonth(t) === null).reduce((s, t) => s + Number(t.amount || 0), 0);
+
+        let unpaidCyclesCount = 0;
+        let oldestUnpaidCycle: number | null = null;
+        for (let cycle = 0; cycle <= selectedMonth; cycle++) {
+          const cycleAuction = auctionLogs.find(a => a.group_id === selectedGroup.id && Number(a.month) === cycle);
+          const isCycleLaaba = cycle > 0 && (cycleAuction
+            ? Boolean(cycleAuction.is_laaba_seetu)
+            : (cycle === Number(selectedGroup.current_month) && (selectedGroup.kai_iruppu_pool || 0) >= totalVal));
+          const cycleDue = isCycleLaaba ? 0 : standardInst;
+          if (cycleDue <= 0) continue;
+
+          let cyclePaid = memberTxs
+            .filter(t => extractTxCycleMonth(t) === cycle)
+            .reduce((s, t) => s + Number(t.amount || 0), 0);
+          if (cyclePaid < cycleDue && untaggedRem > 0) {
+            const take = Math.min(untaggedRem, cycleDue - cyclePaid);
+            cyclePaid += take;
+            untaggedRem -= take;
+          }
+          if (cyclePaid < cycleDue) {
+            unpaidCyclesCount += 1;
+            if (oldestUnpaidCycle === null) oldestUnpaidCycle = cycle;
+          }
+        }
+
+        const monthsOverdue = Math.max(1, unpaidCyclesCount);
+        const overdueStartMonth = oldestUnpaidCycle !== null ? oldestUnpaidCycle : selectedMonth;
+        const oldestAuctionObj = auctionLogs.find(a => a.group_id === selectedGroup.id && Number(a.month) === overdueStartMonth);
+        const oldestAuctionDate = overdueStartMonth > 0 && oldestAuctionObj?.created_at
+          ? new Date(oldestAuctionObj.created_at)
+          : getCanonicalCycleDueDate(selectedGroup, overdueStartMonth);
+
         let sinceDateLabel = activeMonthInfo.dateLabel;
         const gStart = selectedGroup.start_date || selectedGroup.startDate;
-        let oldestAuctionDate = selectedCycleAuctionDate;
-
         if (gStart) {
           const parsed = new Date(gStart);
           if (!isNaN(parsed.getTime())) {
-            const overdueStartMonth = Math.max(0, selectedMonth - monthsOverdue + 1);
-            oldestAuctionDate = computeAuctionDateForCycle(selectedGroup, overdueStartMonth);
             const targetDate = new Date(parsed.getFullYear(), parsed.getMonth() + overdueStartMonth, 1);
             sinceDateLabel = `${targetDate.toLocaleDateString('en-US', { month: 'short' })} '${targetDate.getFullYear().toString().slice(-2)}`;
           }
         }
 
-        const totalOverdueDays = Math.max(0, Math.round((today.getTime() - oldestAuctionDate.getTime()) / (1000 * 60 * 60 * 24)));
+        const oldestMidnight = new Date(oldestAuctionDate.getFullYear(), oldestAuctionDate.getMonth(), oldestAuctionDate.getDate()).getTime();
+        const totalOverdueDays = Math.max(0, Math.round((todayMidnight - oldestMidnight) / (1000 * 60 * 60 * 24)));
         const delayLabel = totalOverdueDays > 0
           ? `${totalOverdueDays}d past ${oldestAuctionDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} auction`
-          : `Auction due ${selectedCycleAuctionDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+          : `Due ${selectedCycleAuctionDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
 
         return {
           id: m.id,
@@ -758,8 +823,14 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       const baseInst = duration > 0 ? Math.round(totalVal / duration) : 0;
       const isLaaba = currentM > 0 && (g.kai_iruppu_pool || 0) >= totalVal;
 
-      const groupTxs = transactions.filter(t => t.group_id === g.id);
+      const groupTxs = transactions.filter(t => t.group_id === g.id && isCompletedTransaction(t));
       const groupAuctions = auctionLogs.filter(a => a.group_id === g.id);
+      const allocatedGroupCollections = allocateGroupCollectionsToTickets({
+        members,
+        transactions: groupTxs,
+        baseInstallment: baseInst,
+        groupId: g.id,
+      });
 
       // Current month collections for this group
       let groupExpected = 0;
@@ -777,8 +848,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
         const dueAmount = getGroupMonthDue(currentM);
         groupExpected += dueAmount;
 
-        const memberPaid = groupTxs
-          .filter(t => t.type === 'collection' && (t.group_member_id ? t.group_member_id === m.id : (t.profile_id && t.profile_id === m.profile_id)))
+        const memberPaid = (allocatedGroupCollections.get(m.id) || [])
           .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
         let expectedUpToMonth = 0;
@@ -812,15 +882,26 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       const yetToLiftCount = Math.max(0, memberCount - wonMembersCount);
       const auctionProgressPercent = memberCount > 0 ? Math.round((wonMembersCount / memberCount) * 100) : 0;
 
-      // Payouts due for this group
+      // Payouts due for this group (handles winning_member_id + partial payouts)
       let groupPayoutDue = 0;
       groupAuctions.forEach((a) => {
         const discount = Number(a.winning_discount || 0);
         const netPayout = Number(a.net_payout) || (totalVal - discount);
-        const hasPayoutTx = groupTxs.some(t => t.type === 'payout' && (t.profile_id === a.winning_bidder_id || t.notes?.includes(`Month ${a.month}`)));
-        if (!hasPayoutTx) {
-          groupPayoutDue += netPayout;
-        }
+        const winMember = members.find(m =>
+          (a.winning_member_id && m.id === a.winning_member_id) ||
+          (a.winning_bidder_id && (m.profile_id === a.winning_bidder_id || m.id === a.winning_bidder_id))
+        );
+        const monthPattern = new RegExp(`\\bMonth\\s+${a.month}\\b|\\bM${a.month}\\b|\\bM\\s*${a.month}\\b`, 'i');
+        const amountPaid = groupTxs
+          .filter(t => t.type === 'payout' && (
+            (t.cycle_month !== null && t.cycle_month !== undefined && Number(t.cycle_month) === Number(a.month)) ||
+            (t.notes && monthPattern.test(t.notes)) ||
+            (t.group_member_id && a.winning_member_id && t.group_member_id === a.winning_member_id) ||
+            (winMember && (t.group_member_id === winMember.id || (winMember.profile_id && t.profile_id === winMember.profile_id))) ||
+            (a.winning_bidder_id && t.profile_id === a.winning_bidder_id)
+          ))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        groupPayoutDue += Math.max(0, netPayout - amountPaid);
       });
 
       globalPayoutsOwed += groupPayoutDue;
@@ -876,7 +957,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
 
       trendMonths.push({
         label: mLabel,
-        amount: mSum || (i === 1 ? globalCollected : (i === 0 ? Math.round(globalCollected * 0.4) : 0)),
+        amount: mSum,
       });
     }
 
@@ -1017,17 +1098,20 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
     const totalPaidOut = payoutTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
     const netFlow = totalCollected - totalPaidOut;
 
-    // Group by profile for top contributors (Who Paid)
+    // Group by member/profile for top contributors (never attribute offline subscribers to Admin's created_by)
     const contributorsMap = new Map<string, { name: string; paymentCount: number; totalPaid: number }>();
     collectionTxs.forEach(t => {
-      const profId = t.profile_id || t.created_by || 'unknown';
-      const member = groupMembers.find(m => (t.group_member_id && m.id === t.group_member_id) || m.profile_id === profId);
+      const member = groupMembers.find(m =>
+        (t.group_member_id && m.id === t.group_member_id) ||
+        (t.profile_id && m.profile_id === t.profile_id)
+      );
+      const profKey = t.profile_id || (member ? `member:${member.id}` : (t.group_member_id ? `member:${t.group_member_id}` : `note:${t.notes || t.id}`));
       const name = member?.alias_name || member?.profiles?.full_name || t.notes?.replace('Collection from ', '') || 'Subscriber';
       
-      if (!contributorsMap.has(profId)) {
-        contributorsMap.set(profId, { name, paymentCount: 0, totalPaid: 0 });
+      if (!contributorsMap.has(profKey)) {
+        contributorsMap.set(profKey, { name, paymentCount: 0, totalPaid: 0 });
       }
-      const item = contributorsMap.get(profId)!;
+      const item = contributorsMap.get(profKey)!;
       item.paymentCount += 1;
       item.totalPaid += Number(t.amount || 0);
     });
@@ -1188,15 +1272,8 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
           .filter(t => t.type === 'organizer_profit' || t.type === 'commission' || t.notes?.toLowerCase().includes('organizer profit'))
           .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
-        if (explicitProfitTxs > 0) {
-          groupOrganizerProfit = explicitProfitTxs;
-        } else if (currentM > 0) {
-          // If group has advanced past launch, Organizer Profit is realized based on actual Month 0 collections
-          groupOrganizerProfit = m0Collections;
-        } else {
-          // If group is still in Month 0, ONLY actual collections count as realized profit (never assume totalVal upfront)
-          groupOrganizerProfit = m0Collections;
-        }
+        // Realized Month 0 Organizer Profit: never let a partial withdrawal tx understate realized M0 collections
+        groupOrganizerProfit = Math.max(m0Collections, explicitProfitTxs);
       }
 
       // 2. Accumulated Discount Pool (kai_iruppu_pool) towards Laaba Seetu
@@ -1264,7 +1341,10 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       const discount = Number(a.winning_discount || 0);
       const netPayout = Number(a.net_payout) || (totalVal - discount);
       
-      const member = members.find(m => m.profile_id === a.winning_bidder_id || m.id === a.winning_bidder_id);
+      const member = members.find(m =>
+        (a.winning_member_id && m.id === a.winning_member_id) ||
+        (a.winning_bidder_id && (m.profile_id === a.winning_bidder_id || m.id === a.winning_bidder_id))
+      );
       const winnerName = member?.alias_name || member?.profiles?.full_name || a.profiles?.full_name || (a as any).winner_name || 'Subscriber';
 
       // Find all payout transactions recorded for this group & month / winner
@@ -1274,9 +1354,10 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
         (
           (t.cycle_month !== null && t.cycle_month !== undefined && Number(t.cycle_month) === Number(a.month)) ||
           (t.notes && monthPattern.test(t.notes)) ||
+          (a.winning_member_id && t.group_member_id === a.winning_member_id) ||
           (t.cycle_month === null && !t.notes?.match(/Month\s*\d+/i) && (
             t.profile_id === a.winning_bidder_id ||
-            (member && (t.group_member_id === member.id || t.profile_id === member.profile_id))
+            (member && (t.group_member_id === member.id || (member.profile_id && t.profile_id === member.profile_id)))
           ))
         )
       );
@@ -1450,13 +1531,17 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
     const totalVal = Number(selectedGroup.total_value) || 0;
     const duration = Number(selectedGroup.duration_months) || 1;
     const memberCount = activeGroupMembers.length > 0 ? activeGroupMembers.length : duration;
-    const monthlyInstallment = Number(selectedMember.custom_installment) || (memberCount > 0 ? Math.round(totalVal / memberCount) : 0);
+    const monthlyInstallment = Number(selectedMember.custom_installment) || (duration > 0 ? Math.round(totalVal / duration) : 0);
     const currentM = Math.max(0, Number(selectedGroup.current_month || 0));
 
-    // Check if won auction & prize payout status
+    // Check if won auction & prize payout status (check winning_member_id first)
     const winAuction = auctionLogs.find(a => 
       a.group_id === selectedGroup.id && 
-      (a.winning_bidder_id === selectedMember.profile_id || a.winning_bidder_id === selectedMember.id)
+      (
+        (a.winning_member_id && a.winning_member_id === selectedMember.id) ||
+        (!a.winning_member_id && selectedMember.profile_id && a.winning_bidder_id === selectedMember.profile_id) ||
+        a.winning_bidder_id === selectedMember.id
+      )
     );
     const hasWon = !!winAuction || !!selectedMember.has_won_regular;
     const wonMonth = winAuction ? Number(winAuction.month) : 1;
@@ -1470,10 +1555,11 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
     const memberPayoutTxs = transactions.filter(t => 
       t.group_id === selectedGroup.id && 
       t.type === 'payout' && 
+      isCompletedTransaction(t) &&
       (
         (winMonthPattern && t.notes && winMonthPattern.test(t.notes)) ||
         t.group_member_id === selectedMember.id || 
-        t.profile_id === selectedMember.profile_id
+        (selectedMember.profile_id && t.profile_id === selectedMember.profile_id && !t.group_member_id)
       )
     );
 
@@ -1511,21 +1597,38 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       }
     }
 
-    // Get all collection transactions for this member
-    const memberTxs = transactions.filter(t => 
-      t.group_id === selectedGroup.id && 
-      t.type === 'collection' && 
-      (t.group_member_id ? t.group_member_id === selectedMember.id : (t.profile_id && t.profile_id === selectedMember.profile_id))
-    );
+    // Get strictly allocated collection transactions for this member ticket (no multi-ticket double counting)
+    const stmtAllocated = allocateGroupCollectionsToTickets({
+      members: activeGroupMembers,
+      transactions: transactions.filter(t => t.group_id === selectedGroup.id && t.type === 'collection' && isCompletedTransaction(t)),
+      baseInstallment: duration > 0 ? Math.round(totalVal / duration) : 0,
+      groupId: selectedGroup.id,
+    });
+    const memberTxs = stmtAllocated.get(selectedMember.id) || [];
 
-    // Build monthly breakdown rows for elapsed months (Month 1..currentM)
-    const displayMonthsCount = Math.max(1, currentM);
+    const taggedStmtByMonth = new Map<number, any[]>();
+    const untaggedStmtTxs: any[] = [];
+    memberTxs.forEach(t => {
+      const cm = extractTxCycleMonth(t);
+      if (cm !== null) {
+        const list = taggedStmtByMonth.get(cm) || [];
+        list.push(t);
+        taggedStmtByMonth.set(cm, list);
+      } else {
+        untaggedStmtTxs.push(t);
+      }
+    });
+    let untaggedStmtRemaining = untaggedStmtTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+    // Build monthly breakdown rows for elapsed months (Month 0..currentM, accounting for Laaba Seetu)
     const monthRows = [];
     let cumulativeDue = 0;
     let cumulativePaid = 0;
+    const nowMidnight = new Date();
+    const stmtTodayMidnight = new Date(nowMidnight.getFullYear(), nowMidnight.getMonth(), nowMidnight.getDate()).getTime();
 
-    for (let m = 1; m <= displayMonthsCount; m++) {
-      let dateLabel = `M${m}`;
+    for (let m = 0; m <= currentM; m++) {
+      let dateLabel = m === 0 ? 'Launch (M0)' : `M${m}`;
       const gStart = selectedGroup.start_date || selectedGroup.startDate;
       if (gStart) {
         const parsed = new Date(gStart);
@@ -1535,27 +1638,28 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
         }
       }
 
-      // Expected for this month
-      const monthExpected = monthlyInstallment;
+      const mAuction = auctionLogs.find(a => a.group_id === selectedGroup.id && Number(a.month) === m);
+      const isLaaba = m > 0 && (mAuction
+        ? Boolean(mAuction.is_laaba_seetu)
+        : (m === currentM && Number(selectedGroup.kai_iruppu_pool || 0) >= totalVal));
+      const monthExpected = isLaaba ? 0 : monthlyInstallment;
       cumulativeDue += monthExpected;
 
-      // Paid in this month
-      const monthPattern = new RegExp(`\\bMonth\\s+${m}\\b`, 'i');
-      const paidInMonthTxs = memberTxs.filter(t => t.notes && monthPattern.test(t.notes));
-      let paidAmount = paidInMonthTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-      
-      // If no specific note match, allocate from general total
-      if (paidInMonthTxs.length === 0 && memberTxs.length > 0) {
-        const totalMemberPaid = memberTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-        const pastPaidAllocated = Math.min(totalMemberPaid, (m - 1) * monthlyInstallment);
-        const remainingToAllocate = Math.max(0, totalMemberPaid - pastPaidAllocated);
-        paidAmount = Math.min(monthlyInstallment, remainingToAllocate);
+      // Explicitly cycle-tagged payments + remaining untagged FIFO
+      let paidAmount = (taggedStmtByMonth.get(m) || []).reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      if (monthExpected > 0 && paidAmount < monthExpected && untaggedStmtRemaining > 0) {
+        const needed = monthExpected - paidAmount;
+        const taken = Math.min(untaggedStmtRemaining, needed);
+        paidAmount += taken;
+        untaggedStmtRemaining -= taken;
       }
 
       cumulativePaid += paidAmount;
       const pendingDue = Math.max(0, monthExpected - paidAmount);
-      const isPaid = paidAmount >= monthExpected;
-      const isLate = !isPaid && m < currentM;
+      const isPaid = monthExpected === 0 || paidAmount >= monthExpected;
+      const cycleDueDate = m > 0 && mAuction?.created_at ? new Date(mAuction.created_at) : getCanonicalCycleDueDate(selectedGroup, m);
+      const cycleDueMidnight = new Date(cycleDueDate.getFullYear(), cycleDueDate.getMonth(), cycleDueDate.getDate()).getTime();
+      const isLate = !isPaid && (m < currentM || stmtTodayMidnight > cycleDueMidnight);
       const status: 'Paid' | 'Late' | 'Pending' = isPaid ? 'Paid' : isLate ? 'Late' : 'Pending';
 
       monthRows.push({
@@ -1594,7 +1698,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
     };
   }, [selectedGroup, selectedMember, activeGroupMembers, transactions, auctionLogs]);
 
-  // ── Reliability Subtab State & Calculation (Live database parity) ──
+  // ── Reliability Subtab State & Calculation (Canonical shared calculation + Post-Win Discipline) ──
   const reliabilityStats = useMemo(() => {
     if (!selectedGroup || activeGroupMembers.length === 0) {
       return {
@@ -1606,124 +1710,11 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
       };
     }
 
-    const totalVal = Number(selectedGroup.total_value) || 0;
-    const duration = Number(selectedGroup.duration_months) || 1;
-    const memberCount = activeGroupMembers.length > 0 ? activeGroupMembers.length : duration;
-    const currentM = Math.max(0, Number(selectedGroup.current_month || 0));
-    const totalElapsedMonths = Math.max(1, currentM);
-
-    let baseStartDate = new Date();
-    const gStart = selectedGroup.start_date || selectedGroup.startDate;
-    if (gStart) {
-      const parsed = new Date(gStart);
-      if (!isNaN(parsed.getTime())) {
-        baseStartDate = parsed;
-      }
-    }
-
-    const today = new Date();
-
-    const evaluatedMembers = activeGroupMembers.map((member) => {
-      const memberName = member.alias_name || member.profiles?.full_name || 'Subscriber';
-      const ticketNumber = member.ticket_number || 1;
-      const phoneNumber = member.profiles?.phone_number || '';
-      const monthlyInstallment = Number(member.custom_installment) || Math.round(totalVal / memberCount);
-
-      // Fetch all collections for this member in this group
-      const memberTxs = transactions.filter(t => 
-        t.group_id === selectedGroup.id && 
-        t.type === 'collection' && 
-        (t.group_member_id ? t.group_member_id === member.id : (t.profile_id && t.profile_id === member.profile_id))
-      );
-
-      let onTimeCount = 0;
-      let unpaidCount = 0;
-      let totalLateDaysSum = 0;
-      const evaluatedMonthsCount = totalElapsedMonths;
-
-      for (let m = 1; m <= totalElapsedMonths; m++) {
-        // Canonical scheduled auction date for month m (exact live/historical date parity)
-        const mAuction = auctionLogs.find(a => a.group_id === selectedGroup.id && Number(a.month) === m);
-        const auctionDate = mAuction?.created_at
-          ? new Date(mAuction.created_at)
-          : computeAuctionDateForCycle(selectedGroup, m);
-
-        const monthPattern = new RegExp(`\\bMonth\\s+${m}\\b`, 'i');
-        const paidTxs = memberTxs.filter(t => t.notes && monthPattern.test(t.notes));
-
-        let monthPaidAmount = paidTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-
-        // Fallback allocation if notes aren't explicit
-        if (paidTxs.length === 0 && memberTxs.length > 0) {
-          const totalMemberPaid = memberTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-          const pastAllocated = Math.min(totalMemberPaid, (m - 1) * monthlyInstallment);
-          const remaining = Math.max(0, totalMemberPaid - pastAllocated);
-          monthPaidAmount = Math.min(monthlyInstallment, remaining);
-        }
-
-        const isPaidFull = monthPaidAmount >= monthlyInstallment;
-
-        if (isPaidFull) {
-          let paymentDate = auctionDate;
-          if (paidTxs.length > 0 && paidTxs[0].created_at) {
-            const pDate = new Date(paidTxs[0].created_at);
-            if (!isNaN(pDate.getTime())) {
-              paymentDate = pDate;
-            }
-          }
-          const delayInfo = calculatePaymentDelay(paymentDate, auctionDate, 5);
-          if (delayInfo.diffDays <= 0) {
-            onTimeCount += 1;
-          } else {
-            totalLateDaysSum += delayInfo.diffDays;
-          }
-        } else {
-          unpaidCount += 1;
-          const delayInfo = calculatePaymentDelay(null, auctionDate, 5);
-          if (delayInfo.diffDays > 0) {
-            totalLateDaysSum += delayInfo.diffDays;
-          }
-        }
-      }
-
-      const lateMonthsTotal = evaluatedMonthsCount - onTimeCount;
-      const avgLateDays = lateMonthsTotal > 0 
-        ? Math.round((totalLateDaysSum / lateMonthsTotal) * 10) / 10 
-        : 0;
-
-      // Trust Score Calculation (0 to 100)
-      let score = Math.round((onTimeCount / evaluatedMonthsCount) * 100);
-      if (unpaidCount > 0) {
-        score = Math.max(0, score - (unpaidCount * 30));
-      }
-      if (avgLateDays > 10) {
-        score = Math.max(0, score - Math.min(30, Math.round((avgLateDays - 10) * 1.5)));
-      }
-      score = Math.max(0, Math.min(100, score));
-
-      // Category Rating: 'Reliable' | 'Watch' | 'At risk'
-      let status: 'Reliable' | 'Watch' | 'At risk' = 'Reliable';
-      if (unpaidCount >= 2 || score < 40 || avgLateDays >= 15) {
-        status = 'At risk';
-      } else if (unpaidCount === 1 || score < 80 || avgLateDays >= 5) {
-        status = 'Watch';
-      } else {
-        status = 'Reliable';
-      }
-
-      return {
-        id: member.id,
-        profileId: member.profile_id,
-        name: memberName,
-        ticket: ticketNumber,
-        phone: phoneNumber,
-        score,
-        onTimeCount,
-        unpaidCount,
-        evaluatedMonthsCount,
-        avgLateDays,
-        status,
-      };
+    const evaluatedMembers = computeGroupReliabilityMetrics({
+      group: selectedGroup,
+      members: activeGroupMembers,
+      transactions,
+      auctionLogs,
     });
 
     // Priority sorting: 'At risk' first, then 'Watch', then 'Reliable'
@@ -2526,6 +2517,19 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                 </button>
               )}
 
+              {canViewMonthlyHub && (
+                <button
+                  onClick={() => handleSelectSubtab('auctions')}
+                  className={`px-3.5 py-1.5 rounded-xl font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer ${
+                    activeSubtab === 'auctions'
+                      ? 'bg-brand-600 text-white font-bold shadow-2xs'
+                      : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <Gavel size={14} /> Auction Analytics
+                </button>
+              )}
+
               {canViewReceipts && (
                 <button
                   onClick={() => handleSelectSubtab('receipts')}
@@ -2556,6 +2560,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
           </div>
 
           {/* Action Suite & Chit Scheme Selector */}
+          {activeSubtab !== 'auctions' && (
           <div className="flex items-center gap-2.5">
             {/* Chit Scheme Filter Dropdown */}
             <div className="relative inline-flex items-center">
@@ -2609,6 +2614,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
             </button>
             )}
           </div>
+          )}
         </header>
 
         {/* WORKSPACE BODY (Spacious 1440px Viewport) */}
@@ -3323,7 +3329,16 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               </section>
             )}
 
-            {/* Subtab: Receipts Archive & Search */}
+            {/* Subtab: Auction Participation & Bidder Analytics */}
+            {activeSubtab === 'auctions' && (
+              <AuctionAnalyticsPanel
+                chitGroups={chitGroups}
+                groupMembers={groupMembers}
+                auctionLogs={auctionLogs}
+                transactions={transactions}
+                formatCurrency={formatCurrency}
+              />
+            )}
 
             {/* Subtab: Receipts Archive & Search */}
             {activeSubtab === 'receipts' && (
@@ -3362,6 +3377,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               </div>
             </div>
 
+            {activeSubtab !== 'auctions' && (
             <div className="flex items-center space-x-1.5">
               {canSendDueAlerts && (
               <button
@@ -3391,9 +3407,11 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               </button>
               )}
             </div>
+            )}
           </div>
 
           {/* Quick Group & Cycle Selector Chips */}
+          {activeSubtab !== 'auctions' && (
           <div className="px-4 pb-2.5 overflow-x-auto no-scrollbar flex items-center space-x-1.5 text-xs">
             {chitGroups.map((g, idx) => (
               <button
@@ -3410,14 +3428,15 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               </button>
             ))}
           </div>
+          )}
 
-          {/* Responsive 4-Hub Segmented Navigation Bar */}
+          {/* Responsive Segmented Navigation Bar */}
           <div className="px-3 pb-2 pt-1.5 border-t border-slate-100">
-            <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-2xl">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl overflow-x-auto no-scrollbar">
               {canViewMonthlyHub && (
                 <button
                   onClick={() => handleSelectSubtab('monthly')}
-                  className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 min-w-[60px] py-2 px-2 text-center rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                     activeSubtab === 'monthly'
                       ? 'bg-brand-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -3429,7 +3448,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               {canViewDefaulters && (
                 <button
                   onClick={() => handleSelectSubtab('defaulters')}
-                  className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all relative flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`flex-1 min-w-[60px] py-2 px-2 text-center rounded-xl text-xs font-bold whitespace-nowrap transition-all relative flex items-center justify-center gap-1 cursor-pointer ${
                     activeSubtab === 'defaulters'
                       ? 'bg-brand-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -3445,10 +3464,22 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                   )}
                 </button>
               )}
+              {canViewMonthlyHub && (
+                <button
+                  onClick={() => handleSelectSubtab('auctions')}
+                  className={`flex-1 min-w-[68px] py-2 px-2 text-center rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    activeSubtab === 'auctions'
+                      ? 'bg-brand-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900 font-medium'
+                  }`}
+                >
+                  Auctions
+                </button>
+              )}
               {canViewReceipts && (
                 <button
                   onClick={() => handleSelectSubtab('receipts')}
-                  className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 min-w-[68px] py-2 px-2 text-center rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                     activeSubtab === 'receipts'
                       ? 'bg-brand-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -3460,7 +3491,7 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
               {canViewAuditLogs && (
                 <button
                   onClick={() => handleSelectSubtab('system_log')}
-                  className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`flex-1 min-w-[64px] py-2 px-2 text-center rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center justify-center gap-1 cursor-pointer ${
                     activeSubtab === 'system_log'
                       ? 'bg-brand-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -3853,6 +3884,17 @@ export default function ReportsCenter({ initialSubtab, onSubtabChange }: Reports
                 )}
               </div>
             </section>
+          )}
+
+          {/* Subtab on Mobile: Auction Participation & Bidder Analytics */}
+          {activeSubtab === 'auctions' && (
+            <AuctionAnalyticsPanel
+              chitGroups={chitGroups}
+              groupMembers={groupMembers}
+              auctionLogs={auctionLogs}
+              transactions={transactions}
+              formatCurrency={formatCurrency}
+            />
           )}
 
           {/* Subtab on Mobile: Receipts Archive & Search */}
