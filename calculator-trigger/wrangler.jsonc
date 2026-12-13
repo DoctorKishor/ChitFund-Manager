@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "quickcalc-utility",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-09-26",
+  "d1_databases": [
+    {
+      "binding": "LOCK_STATE_DB",
+      "database_name": "lock-state-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ]
+}
